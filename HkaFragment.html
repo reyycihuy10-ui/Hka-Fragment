@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id" data-theme="light">
-<head>
+<head><script>window.HKA_API='https://tta235mvke5c-production-cj22xd51.us-central1.suga.run/hka/api'</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Hka Fragment</title>
@@ -143,7 +143,7 @@ i{font-style:normal}.com{color:var(--com)}.str{color:var(--str)}.num{color:var(-
 #tin{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--t1);font:inherit}
 #pv{position:absolute;inset:0;z-index:60;background:var(--card);display:flex;flex-direction:column;transform:translateY(100%)}
 #pf{flex:1;border:0;background:#fff}
-#au,#ex{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:16px 20px 24px;transform:translateY(100%)}
+#au,#ex,#nw{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:16px 20px 24px;transform:translateY(100%)}
 #au .fld{padding:0;margin-bottom:12px}
 .ah{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.ah h2{margin:0}
 .gb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:var(--hit);margin-top:16px;background:#fff;border:1px solid #747775;border-radius:999px;color:#1F1F1F;font:500 14px/20px Roboto,var(--ui);transition:background .16s var(--e)}
@@ -161,7 +161,7 @@ i{font-style:normal}.com{color:var(--com)}.str{color:var(--str)}.num{color:var(-
 .trio{grid-template-columns:repeat(3,1fr);gap:24px;padding-block:12px}
 .cd.feat{order:0;margin-block:-12px;padding-block:32px}
 #au,#ex{inset:0;margin:auto;width:400px;height:fit-content;border-radius:20px;transform:translateY(24px);opacity:0;box-shadow:0 24px 60px -20px var(--sh);transition:transform .28s var(--e),opacity .28s var(--e),visibility 0s .28s}
-#au.on,#ex.on{opacity:1;transition:transform .28s var(--e),opacity .28s var(--e)}
+#au.on,#ex.on,#nw.on{opacity:1;transition:transform .28s var(--e),opacity .28s var(--e)}
 #toast{bottom:24px}}
 @media(min-width:900px){
 #dr{position:static;visibility:visible;transform:none;width:248px;flex:none;z-index:auto}.lt{display:none!important}}
@@ -187,7 +187,7 @@ i{font-style:normal}.com{color:var(--com)}.str{color:var(--str)}.num{color:var(-
 #term .th{height:36px;background:#242427;border-bottom:1px solid #333;color:#CCC;font:600 12.5px var(--ui)}
 #term .th .ib{width:32px;height:32px;color:#9AA0A6}#term .th .ib:hover{background:#34343A;color:#fff}#term .th .i{width:16px;height:16px}
 .th .td{display:inline-block;width:8px;height:8px;border-radius:50%;background:#23D18B;margin-right:8px}
-#tw{padding:8px 12px;font:12.5px/1.5 var(--mono)}
+#tw{padding:8px 12px;font-family:var(--mono);font-size:var(--tfs,11px);line-height:1.45}
 #term .cm{color:#CCC}#term .er{color:#F14C4C}#term b{font-weight:600}.tu{color:#23D18B}.tq{color:#3B8EEA}
 #tp{color:#CCC}#tin{color:#E6E6E6;caret-color:#E6E6E6}
 #term.mx{height:100%}
@@ -239,6 +239,24 @@ i{font-style:normal}.com{color:var(--com)}.str{color:var(--str)}.num{color:var(-
 button.li:hover{background:var(--tray)}.li span{flex:1;min-width:0;overflow-wrap:anywhere}.li i{flex:none;color:var(--t2);font:12px var(--mono)}.li .i{flex:none;margin-top:1px}
 @media(min-width:768px){#lp{left:auto;right:16px;bottom:16px;width:420px;border-radius:16px}}
 .hero .sec{border-color:var(--hs)}
+
+/* v4: terminal kecil, zoom, layar penuh kode, berkas baru */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#stage,#tw{touch-action:pan-x pan-y}
+#tin{font:inherit}
+#term .th .ib{font:600 12px var(--ui)}
+.zen #hd,.zen #nv,.zen #tabs,.zen #st,.zen #term{display:none!important}
+#zb{top:8px;right:8px;height:auto;gap:2px;padding:2px;border:1px solid var(--hl);border-radius:999px;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(8px);opacity:.55;transition:opacity .16s}
+#zb:hover,#zb:active,#zb:focus-within{opacity:1}
+#zb .ib{width:32px;height:32px;font:600 12.5px var(--ui);color:var(--t1)}
+#nw .ah{display:flex;align-items:center;margin-bottom:8px}#nw .ah h2{flex:1;font:600 16px var(--fig)}
+#nw .fld{padding:0;margin-bottom:10px}
+.nwh{margin:14px 0 6px;font:600 12px var(--ui);color:var(--t2);text-transform:uppercase;letter-spacing:.04em}
+.nwg{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.nwb{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid var(--hl);border-radius:12px;background:var(--bg);color:var(--t1);font:500 12.5px var(--ui);text-align:left;transition:transform .14s var(--e)}
+.nwb:active{transform:scale(.96)}.nwb .ft{width:26px;height:26px;flex:none}
+.nwb span{min-width:0;display:grid}.nwb b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nwb i{font:11px var(--mono);font-style:normal;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -250,7 +268,7 @@ button.li:hover{background:var(--tray)}.li span{flex:1;min-width:0;overflow-wrap
 <button class="ib ed-only" id="bRun" aria-label="Jalankan berkas"><svg class="i"><use href="#pl"/></svg></button>
 <button id="acc"></button>
 <button class='ib ed-only' id='bSave' aria-label='Simpan berkas'><svg class='i'><use href='#sv'/></svg></button><button class='ib ed-only' id='bFind' aria-label='Cari di berkas ini'><svg class='i'><use href='#sr'/></svg></button><button class='ib' id='bMo' aria-label='Menu lainnya' aria-haspopup='menu' aria-expanded='false'><svg class='i'><use href='#ic-mo'/></svg></button></header>
-<div id='mm' role='menu' hidden><button role='menuitem' data-m='fs'><svg class='i'><use href='#ic-fs'/></svg>Layar penuh</button><button role='menuitem' data-m='fd'><svg class='i'><use href='#sr'/></svg>Cari di berkas ini</button><button role='menuitem' data-m='gl'><svg class='i'><use href='#ic-ln'/></svg>Pergi ke baris</button><button role='menuitem' data-m='lt'><svg class='i'><use href='#ic-ck'/></svg>Periksa kode</button><button role='menuitem' data-m='sr'><svg class='i'><use href='#sr'/></svg>Cari di semua berkas</button><button role='menuitem' data-m='tm'><svg class='i'><use href='#ic-trm'/></svg>Terminal</button><button role='menuitem' data-m='ex'><svg class='i'><use href='#dl'/></svg>Simpan dan ekspor</button></div>
+<div id='mm' role='menu' hidden><button role='menuitem' data-m='nf'><svg class='i'><use href='#p'/></svg>Berkas baru</button><button role='menuitem' data-m='fs'><svg class='i'><use href='#ic-fs'/></svg>Layar penuh</button><button role='menuitem' data-m='fd'><svg class='i'><use href='#sr'/></svg>Cari di berkas ini</button><button role='menuitem' data-m='gl'><svg class='i'><use href='#ic-ln'/></svg>Pergi ke baris</button><button role='menuitem' data-m='lt'><svg class='i'><use href='#ic-ck'/></svg>Periksa kode</button><button role='menuitem' data-m='sr'><svg class='i'><use href='#sr'/></svg>Cari di semua berkas</button><button role='menuitem' data-m='tm'><svg class='i'><use href='#ic-trm'/></svg>Terminal</button><button role='menuitem' data-m='ex'><svg class='i'><use href='#dl'/></svg>Simpan dan ekspor</button></div>
 <nav id="nv" aria-label="Navigasi utama">
 <i class="rc"></i>
 <button data-v="home"><span class="tl"><svg class="i"><use href="#home"/></svg></span>Beranda</button>
@@ -278,18 +296,18 @@ button.li:hover{background:var(--tray)}.li span{flex:1;min-width:0;overflow-wrap
 <div id="nr"><label for="nf">Nama berkas baru</label><div><input id="nf" class="f" placeholder="contoh.js" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="ib" id="nb" aria-label="Buat berkas"><svg class="i"><use href="#p"/></svg></button></div></div>
 <div id="fl"></div></aside>
 <div id="col">
-<div id="zb"><button class="ib" id="zT" aria-label="Terminal"><svg class="i"><use href="#ic-trm"/></svg></button><button class="ib" id="zX" aria-label="Keluar layar penuh"><svg class="i"><use href="#ic-fx"/></svg></button></div>
+<div id="zb"><button class="ib" id="zO" aria-label="Perkecil teks">A−</button><button class="ib" id="zI" aria-label="Perbesar teks">A+</button><button class="ib" id="zX" aria-label="Keluar layar penuh"><svg class="i"><use href="#ic-fx"/></svg></button></div>
 <div id="tabs"></div>
 <div id="fb" hidden><svg class="i"><use href="#sr"/></svg><input id="fq" type="search" placeholder="Cari di berkas ini, atau :12 ke baris" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Cari di berkas ini"><span id="fc" role="status"></span><button class="tg" id="fcs" aria-pressed="false" aria-label="Bedakan huruf besar kecil">Aa</button><button class="ib" id="fpv" aria-label="Sebelumnya"><svg class="i"><use href="#ic-cu"/></svg></button><button class="ib" id="fnx" aria-label="Berikutnya"><svg class="i"><use href="#ic-cd"/></svg></button><button class="ib" id="fxx" aria-label="Tutup pencarian"><svg class="i"><use href="#x"/></svg></button></div>
 <div id="stage">
 <div id="ed"><div id="gut"><pre id="gi"></pre></div><pre id="pre" class="code"></pre><div id="gh" aria-hidden="true"></div><textarea id="ta" class="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Isi berkas"></textarea></div>
 <div id="big" hidden><div id="bsp"><div id="bc"></div></div></div>
 <div id="le" hidden><span id="ll"></span><input id="lv" class="f" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Isi baris"><button class="btn pri" id="lo">Terapkan</button></div>
-<div id="empty"><svg class="i" style="width:32px;height:32px"><use href="#code"/></svg><span>Tidak ada berkas terbuka</span><div style="display:flex;gap:8px"><button class="btn pri" data-n="txt">Berkas baru</button><button class="btn sec" data-go="home">Ke Beranda</button></div></div>
+<div id="empty"><svg class="i" style="width:32px;height:32px"><use href="#code"/></svg><span>Tidak ada berkas terbuka</span><div style="display:flex;gap:8px"><button class="btn pri" data-a="new">Berkas baru</button><button class="btn sec" data-go="home">Ke Beranda</button></div></div>
 </div>
 <div id="keys"></div>
 <div id="st"></div>
-<section id="term" class="pan" aria-label="Terminal"><div class="th"><span><i class="td"></i>Terminal</span><button class='ib' id='hT' aria-label='Lengkapi nama'><svg class='i'><use href='#ic-tb'/></svg></button><button class="ib" id="hU" aria-label="Riwayat naik"><svg class="i"><use href="#ic-up"/></svg></button><button class="ib" id="hD" aria-label="Riwayat turun"><svg class="i"><use href="#ic-dn"/></svg></button><button class="ib" id="tCl" aria-label="Bersihkan"><svg class="i"><use href="#ic-cl"/></svg></button><button class="ib" id="tMx" aria-label="Perbesar terminal"><svg class="i"><use href="#ic-mx"/></svg></button><button class="ib" id="tX" aria-label="Tutup terminal"><svg class="i"><use href="#x"/></svg></button></div>
+<section id="term" class="pan" aria-label="Terminal"><div class="th"><span><i class="td"></i>Terminal</span><button class='ib' id='hT' aria-label='Lengkapi nama'><svg class='i'><use href='#ic-tb'/></svg></button><button class="ib" id="hU" aria-label="Riwayat naik"><svg class="i"><use href="#ic-up"/></svg></button><button class="ib" id="hD" aria-label="Riwayat turun"><svg class="i"><use href="#ic-dn"/></svg></button><button class="ib" id="tZo" aria-label="Perkecil teks terminal">A−</button><button class="ib" id="tZi" aria-label="Perbesar teks terminal">A+</button><button class="ib" id="tCl" aria-label="Bersihkan"><svg class="i"><use href="#ic-cl"/></svg></button><button class="ib" id="tMx" aria-label="Perbesar terminal"><svg class="i"><use href="#ic-mx"/></svg></button><button class="ib" id="tX" aria-label="Tutup terminal"><svg class="i"><use href="#x"/></svg></button></div>
 <div id="tw"><div id="out"></div><div id="tl"><span id="tp"></span><input id="tin" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Perintah"></div></div></section>
 </div>
 </section>
@@ -301,7 +319,7 @@ button.li:hover{background:var(--tray)}.li span{flex:1;min-width:0;overflow-wrap
 <div class="srow" id="sAct"></div></div></div>
 <h2>Tampilan</h2><div class="tray"><div class="face">
 <div class="srow"><span>Tema</span><div class="seg" data-k="theme"><button data-v="light">Terang</button><button data-v="dark">Gelap</button></div></div>
-<div class="srow"><label for="sFs">Ukuran font kode</label><span style="display:flex;align-items:center;gap:8px"><input type="range" id="sFs" min="11" max="20"><output id="oFs" class="cap"></output></span></div></div></div>
+<div class="srow"><label for="sFs">Ukuran font kode</label><span style="display:flex;align-items:center;gap:8px"><input type="range" id="sFs" min="8" max="32"><output id="oFs" class="cap"></output></span></div></div></div>
 <h2>Editor</h2><div class="tray"><div class="face">
 <div class="srow"><span>Lebar tab</span><div class="seg" data-k="tab"><button data-v="2">2</button><button data-v="4">4</button><button data-v="8">8</button></div></div>
 <div class="srow"><span>Bungkus baris</span><div class="seg" data-k="wrap"><button data-v="0">Mati</button><button data-v="1">Nyala</button></div></div>
@@ -318,25 +336,19 @@ button.li:hover{background:var(--tray)}.li span{flex:1;min-width:0;overflow-wrap
 <section id="lp" class="pan" role="dialog" aria-modal="true" aria-labelledby="lpT"><div class="ah"><h2 id="lpT">Periksa kode</h2><button class="ib" id="lpX" aria-label="Tutup"><svg class="i"><use href="#x"/></svg></button></div><div id="lpS"></div><div id="lpL"></div></section>
 <section id="au" class="pan" role="dialog" aria-modal="true" aria-labelledby="at">
 <div class="ah"><h2 id="at">Masuk</h2><button class="ib" id="aX" aria-label="Tutup"><svg class="i"><use href="#x"/></svg></button></div>
-<div class="seg" id="atabs" style="margin-bottom:4px"><button data-v="in">Masuk</button><button data-v="up">Buat akun</button></div>
 <button class="gb" id="ag"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="agt">Masuk dengan Google</span></button>
-<div class="or">atau</div>
-<div class="fld" id="fn" hidden><label for="an">Nama</label><input id="an" class="f" autocomplete="name"></div>
-<div class="fld"><label for="ae">Email</label><input id="ae" class="f" type="email" inputmode="email" autocomplete="email" autocapitalize="off" aria-describedby="aerr"></div>
-<div class="fld"><label for="ap">Kata sandi</label><input id="ap" class="f" type="password" autocomplete="current-password" aria-describedby="aerr"></div>
 <p class="err" id="aerr" role="alert" hidden><svg class="i" style="width:16px;height:16px"><use href="#al"/></svg><span></span></p>
-<button class="btn pri" id="as" style="width:100%"><span id="ast">Masuk</span><span class="ad"><svg class="i" style="width:16px;height:16px"><use href="#ar"/></svg></span></button>
 <button class="lk" id="aG">Lanjut tanpa masuk</button>
 </section>
 <section id="pv" class="pan" aria-label="Pratinjau"><div class="th"><span>Pratinjau</span><button class="ib" id="pX" aria-label="Tutup pratinjau"><svg class="i"><use href="#x"/></svg></button></div><iframe id="pf" sandbox="allow-scripts" title="Pratinjau"></iframe></section>
-<section id='ex' class='pan' role='dialog' aria-modal='true' aria-labelledby='exT'><div class='ah'><h2 id='exT'>Simpan dan ekspor</h2><button class='ib' id='exX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='tray'><div class='face' id='exL'></div></div><p class='cap' id='exN' style='margin-top:12px'></p></section><div id="toast" role="status" aria-live="polite"></div>
+<section id='ex' class='pan' role='dialog' aria-modal='true' aria-labelledby='exT'><div class='ah'><h2 id='exT'>Simpan dan ekspor</h2><button class='ib' id='exX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='tray'><div class='face' id='exL'></div></div><p class='cap' id='exN' style='margin-top:12px'></p></section><section id='nw' class='pan' role='dialog' aria-modal='true' aria-labelledby='nwT'><div class='ah'><h2 id='nwT'>Berkas baru</h2><button class='ib' id='nwX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='fld'><label for='nwn'>Nama (opsional, tanpa ekstensi)</label><input id='nwn' class='f' placeholder='contoh: main' autocapitalize='off' autocomplete='off' spellcheck='false'></div><div class='fld'><input id='nwq' class='f' type='search' placeholder='Cari jenis: python, docker, sql' autocapitalize='off' autocomplete='off' spellcheck='false' aria-label='Cari jenis berkas'></div><div id='nwL'></div></section><div id="toast" role="status" aria-live="polite"></div>
 </div>
 <script>
 const $=s=>document.querySelector(s),H=document.documentElement,APP=$('#app'),E=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const BIG=1e5,HOME='/home/user',base=p=>p.split('/').pop(),rel=p=>p.startsWith(HOME+'/')?p.slice(HOME.length+1):p;
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
 var GS=null,GX=0,GY=0,FWd=1,LR=null;
-let S={fs:13,tab:2,wrap:false,num:true,theme:'light',name:'',auto:true};
+let S={tfs:11,fs:13,tab:2,wrap:false,num:true,theme:'light',name:'',auto:true};
 let F={[HOME+'/main.js']:['// Tekan tombol putar untuk menjalankan','const sapa = (n) => "Halo, " + n;','function fib(n) {','  return n < 2 ? n : fib(n - 1) + fib(n - 2);','}','console.log(sapa("dunia"));','console.log([...Array(10).keys()].map(fib));'].join('\n'),
 [HOME+'/index.html']:'<h1>Halo</h1>\n<button onclick="this.textContent = 1 + 1">Klik</button>',
 [HOME+'/data.json']:'{\n  "nama": "Hka Fragment",\n  "versi": 1,\n  "aktif": true\n}',
@@ -351,7 +363,17 @@ function setUser(u){AUTH.user=u;acct()}
 window.HKA={AUTH,setUser};
 /* file icons */
 const LG={"html": "<path d=\"M5 3h22l-2 23-9 3-9-3z\" fill=\"#E44D26\"/><path d=\"M16 5.3v21.6l7.6-2.4 1.8-19.2z\" fill=\"#F16529\"/><text x=\"16\" y=\"22.5\" text-anchor=\"middle\" font-family=\"Inter,sans-serif\" font-weight=\"700\" font-size=\"13\" fill=\"#fff\">5</text>", "css": "<path d=\"M5 3h22l-2 23-9 3-9-3z\" fill=\"#1572B6\"/><path d=\"M16 5.3v21.6l7.6-2.4 1.8-19.2z\" fill=\"#33A9DC\"/><text x=\"16\" y=\"22.5\" text-anchor=\"middle\" font-family=\"Inter,sans-serif\" font-weight=\"700\" font-size=\"13\" fill=\"#fff\">3</text>", "js": "<rect x=\"3\" y=\"3\" width=\"26\" height=\"26\" rx=\"5\" fill=\"#F7DF1E\"/><text x=\"26.5\" y=\"26\" text-anchor=\"end\" font-family=\"Inter,sans-serif\" font-weight=\"800\" font-size=\"11.5\" fill=\"#1A1A1A\">JS</text>", "json": "<rect x=\"3\" y=\"3\" width=\"26\" height=\"26\" rx=\"7\" fill=\"#2B2D31\"/><text x=\"16\" y=\"21.5\" text-anchor=\"middle\" font-family=\"JetBrains Mono,monospace\" font-weight=\"700\" font-size=\"14\" fill=\"#FBC02D\">{}</text>", "py": "<path d=\"M15.8 3C10 3 10.4 5.5 10.4 5.5V8.2H16v.9H7.6S4 8.7 4 14.6s3.2 5.7 3.2 5.7H9v-2.700s-.1-3.200 3.100-3.200h5.400s3 .1 3-2.900V6.200S21 3 15.800 3z\" fill=\"#3776AB\" /><circle cx=\"13\" cy=\"6.2\" r=\".9\" fill=\"#fff\"/><path d=\"M15.8 3C10 3 10.4 5.5 10.4 5.5V8.2H16v.9H7.6S4 8.7 4 14.6s3.2 5.7 3.2 5.7H9v-2.700s-.1-3.200 3.100-3.200h5.400s3 .1 3-2.900V6.200S21 3 15.800 3z\" fill=\"#FFD43B\" transform=\"rotate(180 16 16)\"/><circle cx=\"19\" cy=\"25.8\" r=\".9\" fill=\"#3B3B3B\"/>", "md": "<rect x=\"2.5\" y=\"7\" width=\"27\" height=\"18\" rx=\"4.5\" fill=\"none\" stroke=\"#4A90D9\" stroke-width=\"2\"/><path d=\"M7.5 21v-9l3.5 4.500 3.500-4.500v9M21.500 12v9M18.500 18l3 3 3-3\" fill=\"none\" stroke=\"#4A90D9\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>", "sh": "<rect x=\"3\" y=\"4\" width=\"26\" height=\"24\" rx=\"6\" fill=\"#1E1E1E\"/><path d=\"M9 12.5l5 3.500-5 3.500M16.500 21h6\" fill=\"none\" stroke=\"#4EC9B0\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>", "txt": "<path d=\"M8 3h11l7 7v18a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1z\" fill=\"#8A94A6\" fill-opacity=\".16\" stroke=\"#8A94A6\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M19 3v7h7M11 16h10M11 20h10M11 24h6\" fill=\"none\" stroke=\"#8A94A6\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"};
-const fi=p=>`<svg class="ft" viewBox="0 0 32 32" aria-hidden="true">${LG[lang(p)]||LG.txt}</svg>`;
+const NC=[
+['Bahasa pemrograman',[['py','Python','Py','#3776AB'],['js','JavaScript','JS','#F7DF1E'],['mjs','JavaScript (modul)','MJS','#CBB617'],['ts','TypeScript','TS','#3178C6'],['tsx','TypeScript (React)','TSX','#2B6CB0'],['rs','Rust','Rs','#CE422B'],['go','Go','Go','#00ADD8'],['java','Java','Jv','#E76F00'],['kt','Kotlin','Kt','#7F52FF'],['c','C','C','#5C6BC0'],['cpp','C++','C++','#00599C'],['hpp','C++ (header)','H++','#0A4F8A'],['cs','C#','C#','#68217A'],['php','PHP','php','#777BB4'],['rb','Ruby','Rb','#CC342D'],['swift','Swift','Sw','#F05138'],['dart','Dart','Dt','#0175C2'],['lua','Lua','Lua','#000080'],['r','R','R','#276DC3'],['jl','Julia','Jl','#9558B2'],['pl','Perl','Pl','#39457E'],['scala','Scala','Sc','#DC322F'],['ex','Elixir','Ex','#6E4A7E'],['hs','Haskell','Hs','#5E5086'],['zig','Zig','Zig','#F7A41D'],['asm','Assembly','Asm','#8B5E3C'],['sol','Solidity','Sol','#363636'],['sh','Shell','Sh','#2E7D32'],['ps1','PowerShell','PS','#012456'],['sql','SQL','SQL','#E48E00']]],
+['Web dan markup',[['html','HTML','H','#E44D26'],['css','CSS','C','#1572B6'],['scss','SCSS','Sc','#CD6799'],['vue','Vue','V','#41B883'],['svelte','Svelte','Sv','#FF3E00'],['jsx','React (JSX)','JSX','#149ECA'],['xml','XML','XML','#E37933'],['svg','SVG','SVG','#FFB13B'],['md','Markdown','MD','#4A5568']]],
+['Data dan konfigurasi',[['json','JSON','{}','#4A5568'],['yml','YAML','YML','#CB171E'],['toml','TOML','TOML','#9C4221'],['.env','Environment','ENV','#ECD53F',1],['ini','INI','INI','#6D6D6D'],['csv','CSV','CSV','#217346'],['prisma','Prisma','Pri','#2D3748'],['graphql','GraphQL','GQL','#E10098']]],
+['Layanan dan DevOps',[['Dockerfile','Docker','Dkr','#2496ED',1],['docker-compose.yml','Docker Compose','DC','#2496ED',1],['nginx.conf','Nginx','Ngx','#009639',1],['.gitignore','Git ignore','Git','#F05032',1],['ci.yml','GitHub Actions','GHA','#2088FF',1],['firebase.json','Firebase','Fb','#FFCA28',1],['vercel.json','Vercel','\u25B2','#000000',1],['package.json','npm','npm','#CB3837',1],['requirements.txt','pip','Pip','#3776AB',1],['Makefile','Make','Mk','#6D8086',1],['Procfile','Procfile','Pf','#7056BF',1],['app.service','systemd','Svc','#2E7D32',1]]],
+['Dokumen',[['txt','Teks','Tx','#6B7280'],['log','Log','Log','#607D8B']]]];
+const NI={},OWN=new Set(['html','css','js','json','py','md','sh','txt']);
+NC.forEach(g=>g[1].forEach(t=>{NI[t[0].toLowerCase()]=t}));
+const lum=c=>{const n=parseInt(c.slice(1),16);return((n>>16)*299+((n>>8&255)*587)+(n&255)*114)/1000};
+const bdg=t=>{const l=t[2],f=l.length<2?15:l.length<3?13:l.length<4?10.5:8.5;return `<rect x="2" y="2" width="28" height="28" rx="7" fill="${t[3]}"/><text x="16" y="${(16+f*.36).toFixed(1)}" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="700" font-size="${f}" fill="${lum(t[3])>150?'#222':'#fff'}">${l}</text>`};
+const fi=p=>{const b=p.split('/').pop().toLowerCase(),e=b.split('.').pop(),t=NI[b]||(OWN.has(e)?0:NI[e]);return `<svg class="ft" viewBox="0 0 32 32" aria-hidden="true">${t?bdg(t):(LG[lang(p)]||LG.txt)}</svg>`};
 /* highlight */
 const KW={js:'async await break case catch class const continue default delete do else export extends finally for from function if import in instanceof let new of return static super switch this throw try typeof var void while yield true false null undefined',json:'true false null',py:'and as assert async await break class continue def del elif else except finally for from global if import in is lambda None not or pass raise return try while with yield True False self',sh:'if then else elif fi for while do done case esac function in echo cd ls export sudo git npm node python'};
 const CTRL=/^(?:if|else|for|while|do|return|break|continue|switch|case|default|try|catch|finally|throw|await|yield|import|export|from|in|of|elif|except|with|pass|raise|then|fi|done|esac)$/,ATTR=/[\w:@-]+(?==)/.source;
@@ -395,12 +417,12 @@ keys.onclick=e=>{const b=e.target.closest('button');if(!b)return;ta.focus();if(b
 /* tabs, files, panels */
 $('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;const p=b.dataset.p;if(e.target.closest('[data-x]')){flush();const i=OP.indexOf(p);OP.splice(i,1);if(cur===p)cur=OP[i]||OP[i-1]||null;view();save()}else if(p!==cur)go(p)};
 $('#fl').onclick=e=>{const r=e.target.closest('.fi');if(!r)return;const p=r.dataset.p,d=e.target.closest('[data-d]');if(d){if(d.classList.contains('arm')){delete F[p];post()}else{d.classList.add('arm');setTimeout(()=>d.classList.remove('arm'),2500)}}else{go(p);pan(dr,0)}};
-function pan(el,o){el.classList.toggle('on',o);sc.classList.toggle('on',dr.classList.contains('on')||au.classList.contains('on')||ex.classList.contains('on')||$('#lp').classList.contains('on'))}
+function pan(el,o){el.classList.toggle('on',o);sc.classList.toggle('on',dr.classList.contains('on')||au.classList.contains('on')||ex.classList.contains('on')||$('#nw').classList.contains('on')||$('#lp').classList.contains('on'))}
 function setView(v){APP.dataset.view=v;document.querySelectorAll('#nv [data-v]').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(v==='editor'){if(LL)rb();sync()}if(v==='search'){syncSO();setTimeout(()=>$('#sq').focus(),60)}if(v==='settings')$('#sUse').textContent=fmt(Object.values(F).reduce((a,t)=>a+t.length,0))}
 function term(o){tm.classList.toggle('on',o);$('#nv [data-t]').setAttribute('aria-pressed',o);if(o)setTimeout(()=>tin.focus(),290)}
 $('#nv').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v)setView(b.dataset.v);else{const o=APP.dataset.view==='editor'&&tm.classList.contains('on');setView('editor');term(!o)}};
 $('#bFiles').onclick=()=>pan(dr,1);$('#dX').onclick=()=>pan(dr,0);$('#tX').onclick=()=>term(false);$('#pX').onclick=()=>$('#pv').classList.remove('on');
-sc.onclick=()=>{pan(dr,0);pan(au,0);pan(ex,0);pan($('#lp'),0)};
+sc.onclick=()=>{pan(dr,0);pan(au,0);pan(ex,0);pan($('#nw'),0);pan($('#lp'),0)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){pan(dr,0);pan(au,0);pan(ex,0);$('#pv').classList.remove('on')}});
 bRun.onclick=()=>{flush();if(/\.html?$/.test(cur)){$('#pf').srcdoc=F[cur];$('#pv').classList.add('on')}else{term(true);exec(`node "${cur}"`)}};
 function mkf(){const n=$('#nf').value.trim().replace(/["'<>&]/g,'');if(!n)return;const p=R(n,HOME);mk(p);if(F[p]==null)F[p]='';$('#nf').value='';go(p);pan(dr,0)}
@@ -411,14 +433,14 @@ $('#up').onchange=async e=>{let p;toast('Membaca berkas');for(const f of e.targe
 const TY=[['js','JavaScript'],['json','JSON'],['html','HTML'],['css','CSS'],['py','Python'],['sh','Shell'],['md','Markdown'],['txt','Teks']];
 const TP={json:'{\n  \n}\n',html:'<!doctype html>\n<html lang="id">\n<head>\n  <meta charset="utf-8">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Dokumen</title>\n</head>\n<body>\n  \n</body>\n</html>\n',sh:'#!/bin/sh\n',md:'# Judul\n',css:'/* Gaya */\n',py:'print("Halo")\n'};
 const DN={html:'index',css:'style',js:'script',json:'data',py:'main',sh:'run',md:'README',txt:'catatan'};
-function newFile(x){let n=1,p;do p=`${HOME}/${DN[x]||'berkas'}${n>1?'-'+n:''}.${x}`;while(F[p]!=null&&++n);F[p]=TP[x]||'';go(p);toast('Berkas dibuat: '+base(p))}
+function newFile(x,fx){let p,n=1;if(fx){p=HOME+'/'+fx;if(F[p]!=null){pan($('#nw'),0);go(p);return toast('Berkas sudah ada')}}else{const nm=(($('#nwn')||{}).value||'').trim().replace(/["'<>&\/\\]/g,'').replace(new RegExp('\\.'+x.replace(/\W/g,'')+'$','i'),'')||DN[x]||'berkas';do p=`${HOME}/${nm}${n>1?'-'+n:''}.${x}`;while(F[p]!=null&&++n)}F[p]=TP[fx||x]||'';pan($('#nw'),0);go(p);toast('Berkas dibuat: '+base(p))}
 function mkBig(){C.bigfile(['100000']);go(HOME+'/big.log');toast('big.log dibuat: 100.000 baris')}
 const RT=new Intl.RelativeTimeFormat('id',{numeric:'auto'});
 const ago=t=>{const s=(Date.now()-t)/1e3;return s<60?'baru saja':s<3600?RT.format(-Math.round(s/60),'minute'):s<86400?RT.format(-Math.round(s/3600),'hour'):RT.format(-Math.round(s/86400),'day')};
-function home(){$('#chips').innerHTML=TY.map(([x,l])=>`<button class="chip" data-n="${x}">${fi('a.'+x)}${l}</button>`).join('');
+function home(){$('#chips').innerHTML=TY.map(([x,l])=>`<button class="chip" data-n="${x}">${fi('a.'+x)}${l}</button>`).join('')+'<button class="chip" data-a="new">Semua jenis…</button>';
 const r=rec.filter(r=>F[r.p]!=null);$('#rec').innerHTML=r.length?`<div class="face">${r.map(r=>`<button class="rw" data-p="${r.p}">${fi(r.p)}<span class="m"><b>${E(base(r.p))}</b><span class="cap">${E(rel(r.p))}</span></span><span class="v">${ago(r.t)}<br>${fmt(F[r.p].length)}</span></button>`).join('')}</div>`:`<div class="face"><div class="emp"><span>Belum ada berkas terbaru</span><button class="btn pri" data-n="js">Berkas baru<span class="ad"><svg class="i" style="width:16px;height:16px"><use href="#ar"/></svg></span></button></div></div>`}
 $('#vHome').addEventListener('click',e=>{const p=e.target.closest('[data-p]');p&&go(p.dataset.p)});
-APP.addEventListener('click',e=>{const t=e.target.closest('[data-n],[data-a],[data-go]');if(!t)return;const d=t.dataset;if(d.n)newFile(d.n);else if(d.go)setView(d.go);else if(d.a==='in'||d.a==='up')openAuth(d.a);else if(d.a==='out')AUTH.signOut().then(()=>setUser(null));else if(d.a==='big')mkBig();else if(d.a==='term'){setView('editor');term(true)}});
+APP.addEventListener('click',e=>{const t=e.target.closest('[data-n],[data-a],[data-go]');if(!t)return;const d=t.dataset;if(d.n)newFile(d.n,d.fx);else if(d.a==='new')openNew();else if(d.go)setView(d.go);else if(d.a==='in'||d.a==='up')openAuth(d.a);else if(d.a==='out')AUTH.signOut().then(()=>setUser(null));else if(d.a==='big')mkBig();else if(d.a==='term'){setView('editor');term(true)}});
 /* akun */
 function acct(){const u=AUTH.user,nm=u?(u.name||u.email):(S.name||'Tamu'),ini=(nm.trim()[0]||'T').toUpperCase();
 acc.className=u?'av':'btn sec';acc.innerHTML=u?E(ini):'<svg class="i"><use href="#ic-us"/></svg><span>Masuk</span>';acc.setAttribute('aria-label',u?'Akun':'Masuk atau buat akun');acc.onclick=u?()=>setView('settings'):()=>openAuth('in');
@@ -428,17 +450,14 @@ $('#sAct').innerHTML=u?'<span class="cap">Terhubung ke akun</span><button class=
 $('#cAcc').innerHTML=`<span class="tile"><svg class="i"><use href="#fo"/></svg></span><h3>${u?'Akun terhubung':'Mode tamu'}</h3><p>${u?E(u.email||nm):'Data tersimpan di perangkat ini. Masuk untuk sinkronisasi saat backend tersambung.'}</p><div class="row2">${u?'<button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun</button>'}</div>`}
 $('#sNmIn').value=S.name;$('#sNmIn').oninput=e=>{S.name=e.target.value.trim();acct();save()};
 let am='in';
-function setAm(m){am=m;const up=m==='up';$('#at').textContent=up?'Buat akun':'Masuk';$('#ast').textContent=up?'Buat akun':'Masuk';$('#agt').textContent=up?'Daftar dengan Google':'Masuk dengan Google';$('#fn').hidden=!up;$('#ap').autocomplete=up?'new-password':'current-password';document.querySelectorAll('#atabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===m))}
-function aerr(m,ids=[]){const el=$('#aerr');el.hidden=!m;el.querySelector('span').textContent=m||'';['#ae','#ap'].forEach(s=>$(s).setAttribute('aria-invalid',ids.includes(s)))}
-function openAuth(m){setAm(m);aerr('');pan(au,1);setTimeout(()=>$('#ae').focus(),300)}
-async function doAuth(fn){aerr('');$('#as').disabled=$('#ag').disabled=true;try{setUser(await fn());pan(au,0);toast('Berhasil masuk')}catch(x){aerr(x.message==='no'?'Server belum terhubung. Jalankan hka_server.py atau atur window.HKA_API ke alamat server.':x.message)}$('#as').disabled=$('#ag').disabled=false}
-$('#atabs').onclick=e=>{const b=e.target.closest('button');b&&setAm(b.dataset.v)};
-$('#as').onclick=()=>{const e=$('#ae').value.trim(),p=$('#ap').value;if(!/^\S+@\S+\.\S+$/.test(e))return aerr('Masukkan alamat email yang valid.',['#ae']);if(p.length<6)return aerr('Kata sandi minimal 6 karakter.',['#ap']);doAuth(()=>am==='up'?AUTH.signUp($('#an').value.trim(),e,p):AUTH.signIn(e,p))};
+function setAm(m){const up=m==='up';$('#at').textContent=up?'Buat akun':'Masuk';$('#agt').textContent=up?'Daftar dengan Google':'Masuk dengan Google'}
+function aerr(m){const el=$('#aerr');el.hidden=!m;el.querySelector('span').textContent=m||''}
+function openAuth(m){setAm(m);aerr('');pan(au,1)}
+async function doAuth(fn){aerr('');$('#ag').disabled=true;try{setUser(await fn());pan(au,0);toast('Berhasil masuk')}catch(x){aerr(x.message==='no'?'Server belum terhubung. Jalankan hka_server.py atau atur window.HKA_API ke alamat server.':x.message)}$('#ag').disabled=false}
 $('#ag').onclick=()=>doAuth(()=>AUTH.google());
-$('#ap').onkeydown=e=>e.key==='Enter'&&$('#as').click();
 $('#aX').onclick=$('#aG').onclick=()=>pan(au,0);
 /* pengaturan */
-function applyS(){H.dataset.theme=S.theme;H.style.setProperty('--fs',S.fs+'px');LH=Math.round(S.fs*1.6);H.style.setProperty('--lh',LH+'px');ta.style.tabSize=pre.style.tabSize=S.tab;ta.wrap=S.wrap?'soft':'off';ed.classList.toggle('wrap-on',S.wrap);ed.classList.toggle('nn',!S.num||S.wrap);$('#sFs').value=S.fs;$('#oFs').textContent=S.fs;
+function applyS(){H.dataset.theme=S.theme;H.style.setProperty('--fs',S.fs+'px');H.style.setProperty('--tfs',(S.tfs||11)+'px');LH=Math.round(S.fs*1.6);H.style.setProperty('--lh',LH+'px');ta.style.tabSize=pre.style.tabSize=S.tab;ta.wrap=S.wrap?'soft':'off';ed.classList.toggle('wrap-on',S.wrap);ed.classList.toggle('nn',!S.num||S.wrap);$('#sFs').value=S.fs;$('#oFs').textContent=S.fs;
 document.querySelectorAll('#vSet .seg').forEach(g=>{const k=g.dataset.k,v=k==='theme'?S.theme:k==='tab'?''+S.tab:S[k]?'1':'0';g.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))});
 const c=document.createElement('canvas').getContext('2d');c.font=S.fs+'px '+getComputedStyle(ta).fontFamily;CW=c.measureText('M').width;if(LL)big();else if(cur){paint();sync()}save()}
 $('#vSet').addEventListener('click',e=>{const b=e.target.closest('.seg button');if(!b)return;const k=b.parentNode.dataset.k,v=b.dataset.v;S[k]=k==='theme'?v:k==='tab'?+v:v==='1';applyS()});
@@ -551,15 +570,31 @@ document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if((e.ctrlKe
 tp.innerHTML=pmh();pr('Ketik help untuk daftar perintah. Berkas dibagi dengan editor.');
 acct();applyS();view();document.fonts&&document.fonts.ready.then(applyS);
 
+Object.assign(DN,{ts:'index',go:'main',rs:'main',c:'main',cpp:'main',java:'Main',kt:'Main',cs:'Program',php:'index',rb:'main',swift:'main',dart:'main',lua:'main',sql:'query',yml:'config',prisma:'schema',toml:'config',xml:'data',csv:'data',log:'app',scss:'style',vue:'App',jsx:'App',tsx:'App'});
+Object.assign(TP,{c:'#include <stdio.h>\n\nint main(void) {\n  printf("Halo\\n");\n  return 0;\n}\n',cpp:'#include <iostream>\n\nint main() {\n  std::cout << "Halo\\n";\n}\n',java:'public class Main {\n  public static void main(String[] a) {\n    System.out.println("Halo");\n  }\n}\n',go:'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("Halo")\n}\n',rs:'fn main() {\n    println!("Halo");\n}\n',php:'<?php\necho "Halo";\n',rb:'puts "Halo"\n',ts:'const sapa = (n: string): string => `Halo, ${n}`;\nconsole.log(sapa("dunia"));\n',kt:'fun main() {\n    println("Halo")\n}\n',cs:'Console.WriteLine("Halo");\n',swift:'print("Halo")\n',dart:'void main() {\n  print("Halo");\n}\n',lua:'print("Halo")\n',sql:'SELECT 1;\n',prisma:'generator client {\n  provider = "prisma-client-js"\n}\n\ndatasource db {\n  provider = "postgresql"\n  url      = env("DATABASE_URL")\n}\n','Dockerfile':'FROM node:20-alpine\nWORKDIR /app\nCOPY . .\nCMD ["node", "index.js"]\n','.gitignore':'node_modules/\n.env\n*.log\n','.env':'DATABASE_URL=\n','package.json':'{\n  "name": "app",\n  "version": "1.0.0",\n  "scripts": {\n    "start": "node index.js"\n  }\n}\n','firebase.json':'{\n  "hosting": {\n    "public": "public"\n  }\n}\n','vercel.json':'{\n  "version": 2\n}\n','docker-compose.yml':'services:\n  app:\n    build: .\n    ports:\n      - "3000:3000"\n','ci.yml':'name: CI\non: [push]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n','requirements.txt':'flask\n'});
+function nwR(q){q=(q||'').trim().toLowerCase();$('#nwL').innerHTML=NC.map(([g,L])=>{const it=L.filter(t=>!q||(t[0]+' '+t[1]).toLowerCase().includes(q));return it.length?`<div class="nwh">${g}</div><div class="nwg">${it.map(t=>`<button class="nwb" data-n="${E(t[0])}"${t[4]?` data-fx="${E(t[0])}"`:''}>${fi(t[4]?t[0]:'a.'+t[0])}<span><b>${E(t[1])}</b><i>${E(t[4]?t[0]:'.'+t[0])}</i></span></button>`).join('')}</div>`:''}).join('')||'<p class="cap">Tidak ada yang cocok</p>'}
+function openNew(){$('#nwq').value='';nwR('');pan($('#nw'),1)}
+$('#nwX').onclick=()=>pan($('#nw'),0);$('#nwq').oninput=e=>nwR(e.target.value);
+function zoom(d){S.fs=Math.max(8,Math.min(32,S.fs+d));applyS()}
+function tz(d){S.tfs=Math.max(8,Math.min(24,(S.tfs||11)+d));applyS()}
+$('#tZo').onclick=()=>tz(-1);$('#tZi').onclick=()=>tz(1);
+function pdist(e){const a=e.touches[0],b=e.touches[1];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+function pinch(el,get,set,lo,hi){let d0=0,v0=0;const cl=v=>Math.max(lo,Math.min(hi,v));
+el.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=pdist(e);v0=get()}else d0=0},{passive:true});
+el.addEventListener('touchmove',e=>{if(d0&&e.touches.length===2){e.preventDefault();const v=cl(Math.round(v0*pdist(e)/d0));if(v!==get())set(v)}},{passive:false});
+el.addEventListener('touchend',()=>{d0=0});
+el.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();const v=cl(get()+(e.deltaY<0?1:-1));if(v!==get())set(v)}},{passive:false})}
+pinch($('#stage'),()=>S.fs,v=>{S.fs=v;applyS()},8,32);
+pinch($('#tw'),()=>S.tfs||11,v=>{S.tfs=v;applyS()},8,24);
 /* layar penuh, menu, terminal */
 function zen(o){o=o==null?!APP.classList.contains('zen'):o;APP.classList.toggle('zen',o);try{if(o&&!document.fullscreenElement)document.documentElement.requestFullscreen?.({navigationUI:'hide'})?.catch(()=>{});else if(!o&&document.fullscreenElement)document.exitFullscreen?.()}catch(e){}setTimeout(()=>{if(LL)rb();sync()},60)}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&APP.classList.contains('zen'))zen(false)});
-$('#zX').onclick=()=>zen(false);$('#zT').onclick=()=>term(!tm.classList.contains('on'));
+$('#zX').onclick=()=>zen(false);$('#zO').onclick=()=>zoom(-1);$('#zI').onclick=()=>zoom(1);
 const mm=$('#mm');function mmo(o){mm.hidden=!o;$('#bMo').setAttribute('aria-expanded',o)}
 $('#bMo').onclick=e=>{e.stopPropagation();mmo(mm.hidden)};
 document.addEventListener('click',e=>{if(!mm.hidden&&!mm.contains(e.target))mmo(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!mm.hidden)mmo(false)});
-mm.onclick=e=>{const b=e.target.closest('button');if(!b)return;mmo(false);const m=b.dataset.m;if(m==='fs'){setView('editor');zen(true)}else if(m==='sr')setView('search');else if(m==='fd')fbOpen();else if(m==='gl')fbOpen(':');else if(m==='lt')openLint();else if(m==='ex'){exr();pan(ex,1)}else if(m==='tm'){setView('editor');term(true)}};
+mm.onclick=e=>{const b=e.target.closest('button');if(!b)return;mmo(false);const m=b.dataset.m;if(m==='nf')openNew();else if(m==='fs'){setView('editor');zen(true)}else if(m==='sr')setView('search');else if(m==='fd')fbOpen();else if(m==='gl')fbOpen(':');else if(m==='lt')openLint();else if(m==='ex'){exr();pan(ex,1)}else if(m==='tm'){setView('editor');term(true)}};
 $('#tCl').onclick=()=>{out.innerHTML='';tin.focus()};$('#tMx').onclick=()=>{tm.classList.toggle('mx');tin.focus()};
 
 /* ---------- cari di berkas ini ---------- */
@@ -675,9 +710,10 @@ async function pull(){const j=await api('GET','/files');for(const p in j.files||
 function pushSoon(){clearTimeout(pt);pt=setTimeout(push,1500)}
 async function push(){if(!AUTH.user)return;const f={},d=Object.keys(SYN).filter(p=>F[p]==null);for(const p in F)if(SYN[p]!==F[p]&&F[p].length<2e6)f[p]=F[p];if(!d.length&&!Object.keys(f).length)return;try{await api('PUT','/files',{files:f,deleted:d});for(const p in f)SYN[p]=f[p];for(const p of d)delete SYN[p]}catch(e){}}
 const fin=async j=>{setT(j.token);AUTH.user=j.user;try{await pull()}catch(e){}return j.user};
-AUTH.signIn=async(e,p)=>fin(await api('POST','/login',{email:e,password:p}));
-AUTH.signUp=async(n,e,p)=>fin(await api('POST','/register',{name:n,email:e,password:p}));
-AUTH.signOut=async()=>{setT('');for(const k in SYN)delete SYN[k]};
+let FB=null;const ld=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(Error('Gagal memuat Firebase. Cek koneksi.'));document.head.appendChild(s)});
+async function fbInit(){if(FB)return FB;const c=await api('GET','/config');if(!c.apiKey||!c.projectId)throw Error('Firebase belum diatur di server');await ld('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');await ld('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');firebase.initializeApp(c);return FB=firebase}
+AUTH.google=async()=>{const f=await fbInit();let r;try{r=await f.auth().signInWithPopup(new f.auth.GoogleAuthProvider())}catch(e){throw Error(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request'?'Masuk dibatalkan':e.code==='auth/unauthorized-domain'?'Domain belum ditambahkan di Firebase (Authorized domains)':e.code==='auth/popup-blocked'?'Popup diblokir, izinkan popup lalu coba lagi':e.message)}return fin(await api('POST','/google',{idToken:await r.user.getIdToken()}))};
+AUTH.signOut=async()=>{try{FB&&await FB.auth().signOut()}catch(e){}setT('');for(const k in SYN)delete SYN[k]};
 window.HKA.sync=push;window.HKA.pushSoon=pushSoon;
 const sv0=save;save=function(){sv0();if(AUTH.user)pushSoon()};
 if(tok)api('GET','/me').then(async u=>{AUTH.user=u.user;try{await pull()}catch(e){}acct()}).catch(e=>{if(e.message!=='no')setT('')})})();
