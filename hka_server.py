@@ -3,23 +3,39 @@
 Jalan sendiri:   python hka_server.py        (port dari HKA_PORT, default 5100)
 Gabung ke app:   from hka_server import bp ; app.register_blueprint(bp)
 
+Login: HANYA Google lewat Firebase Auth. Frontend kirim ID token ke /hka/api/google.
+
 Env (boleh di sugaapp.env):
-  HKA_SECRET   kunci tanda tangan token (wajib diisi di produksi)
-  HKA_DB       lokasi database SQLite (default hka.db)
-  HKA_ORIGIN   asal yang boleh memanggil API, pisah koma, default *
-  HKA_PORT     port saat jalan sendiri
-Frontend: set window.HKA_API = 'https://alamat-server/hka/api' bila beda domain.
+  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Kosong = SQLite lokal.
+  HKA_SECRET           kunci tanda tangan token sesi (wajib diisi di produksi)
+  HKA_FB_API_KEY       Firebase Web API key
+  HKA_FB_AUTH_DOMAIN   mis. proyekmu.firebaseapp.com
+  HKA_FB_PROJECT_ID    Firebase project id
+  HKA_FB_APP_ID        Firebase web app id
+  HKA_ORIGIN           asal yang boleh memanggil API, pisah koma, default *
+  PORT / HKA_PORT      port saat jalan sendiri (PORT dari host dipakai dulu, default 5100)
+  HKA_DB               lokasi SQLite bila DATABASE_URL kosong (default hka.db)
+Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
-import base64, hashlib, hmac, io, json, os, re, secrets, sqlite3, time, zipfile
+import base64, hashlib, hmac, io, json, os, re, secrets, sqlite3, time, urllib.request, urllib.error, zipfile
 from flask import Blueprint, Flask, Response, g, jsonify, request, send_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get('HKA_DB', os.path.join(HERE, 'hka.db'))
+URL = os.environ.get('DATABASE_URL', '').strip()
 ORIGINS = [o.strip() for o in os.environ.get('HKA_ORIGIN', '*').split(',') if o.strip()]
+FB_KEY = os.environ.get('HKA_FB_API_KEY', '').strip()
+FB_PROJECT = os.environ.get('HKA_FB_PROJECT_ID', '').strip()
 MAX_FILE = 2 * 1024 * 1024          # 2 MB per berkas
 MAX_TOTAL = 50 * 1024 * 1024        # 50 MB per akun
 TOKEN_TTL = 30 * 86400
 HOME = '/home/user/'
+
+if URL.startswith('prisma'):
+    raise RuntimeError('DATABASE_URL harus URL Postgres langsung (postgres://...), bukan prisma+postgres:// (Accelerate).')
+PG = URL.startswith(('postgres://', 'postgresql://'))
+if PG:
+    import psycopg2, psycopg2.extras
 
 
 def _secret():
@@ -38,15 +54,43 @@ SECRET = _secret()
 bp = Blueprint('hka', __name__, url_prefix='/hka')
 
 
+def _connect():
+    if PG:
+        return psycopg2.connect(URL)
+    c = sqlite3.connect(DB)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def _init():
+    # tabel berawalan hka_ supaya tidak bentrok dengan tabel Prisma lain
+    pk = 'SERIAL' if PG else 'INTEGER'
+    c = _connect()
+    cur = c.cursor()
+    if not PG:
+        cur.execute('PRAGMA journal_mode=WAL')
+    cur.execute(f'CREATE TABLE IF NOT EXISTS hka_users(id {pk} PRIMARY KEY, gid TEXT UNIQUE NOT NULL, email TEXT, name TEXT, created BIGINT)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
+    c.commit()
+    c.close()
+
+
+_init()
+
+
 def db():
     if 'db' not in g:
-        g.db = sqlite3.connect(DB)
-        g.db.row_factory = sqlite3.Row
-        g.db.executescript(
-            'PRAGMA journal_mode=WAL;'
-            'CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT, salt TEXT, hash TEXT, created INTEGER);'
-            'CREATE TABLE IF NOT EXISTS files(uid INTEGER, path TEXT, content TEXT, updated INTEGER, PRIMARY KEY(uid,path));')
+        g.db = _connect()
     return g.db
+
+
+def q(sql, args=()):
+    c = db()
+    if PG:
+        cur = c.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        cur.execute(sql.replace('?', '%s'), args)
+        return cur
+    return c.execute(sql, args)
 
 
 @bp.teardown_app_request
@@ -54,10 +98,6 @@ def _close(_):
     d = g.pop('db', None)
     if d:
         d.close()
-
-
-def _hash(pw, salt):
-    return hashlib.pbkdf2_hmac('sha256', pw.encode(), bytes.fromhex(salt), 200_000).hex()
 
 
 def _sign(uid):
@@ -82,7 +122,7 @@ def _user():
     uid = _verify(h[7:]) if h.startswith('Bearer ') else None
     if not uid:
         return None
-    return db().execute('SELECT id,email,name FROM users WHERE id=?', (uid,)).fetchone()
+    return q('SELECT id,email,name FROM hka_users WHERE id=?', (uid,)).fetchone()
 
 
 def _pub(u):
@@ -91,6 +131,31 @@ def _pub(u):
 
 def err(msg, code=400):
     return jsonify(error=msg), code
+
+
+def _google(id_token):
+    """Verifikasi ID token Firebase lewat Google. Balikkan data akun Google atau None."""
+    if not FB_KEY:
+        raise RuntimeError('Firebase belum diatur di server (HKA_FB_API_KEY)')
+    try:
+        part = id_token.split('.')[1]
+        aud = json.loads(base64.urlsafe_b64decode(part + '=' * (-len(part) % 4))).get('aud')
+    except Exception:
+        return None
+    if FB_PROJECT and aud != FB_PROJECT:
+        return None
+    req = urllib.request.Request(
+        'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FB_KEY,
+        data=json.dumps({'idToken': id_token}).encode(), headers={'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            users = json.load(r).get('users') or []
+    except (urllib.error.URLError, ValueError):
+        return None
+    u = users[0] if users else None
+    if not u or not any(p.get('providerId') == 'google.com' for p in u.get('providerUserInfo', [])):
+        return None
+    return u
 
 
 _tries = {}
@@ -127,37 +192,32 @@ def pre(_):
 
 @bp.get('/health')
 def health():
-    return jsonify(ok=True)
+    return jsonify(ok=True, db='postgres' if PG else 'sqlite')
 
 
-@bp.post('/api/register')
-def register():
+@bp.get('/api/config')
+def config():
+    e = os.environ.get
+    return jsonify(apiKey=FB_KEY, authDomain=e('HKA_FB_AUTH_DOMAIN', ''), projectId=FB_PROJECT, appId=e('HKA_FB_APP_ID', ''))
+
+
+@bp.post('/api/google')
+def google():
     if _limited():
         return err('Terlalu banyak percobaan, coba lagi nanti', 429)
     d = request.get_json(silent=True) or {}
-    email, pw, name = str(d.get('email', '')).strip().lower(), str(d.get('password', '')), str(d.get('name', '')).strip()[:60]
-    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
-        return err('Email tidak valid')
-    if len(pw) < 8:
-        return err('Kata sandi minimal 8 karakter')
-    salt = secrets.token_hex(16)
     try:
-        cur = db().execute('INSERT INTO users(email,name,salt,hash,created) VALUES(?,?,?,?,?)', (email, name or email.split('@')[0], salt, _hash(pw, salt), int(time.time())))
-        db().commit()
-    except sqlite3.IntegrityError:
-        return err('Email sudah terdaftar', 409)
-    u = db().execute('SELECT id,email,name FROM users WHERE id=?', (cur.lastrowid,)).fetchone()
-    return jsonify(token=_sign(u['id']), user=_pub(u))
-
-
-@bp.post('/api/login')
-def login():
-    if _limited():
-        return err('Terlalu banyak percobaan, coba lagi nanti', 429)
-    d = request.get_json(silent=True) or {}
-    u = db().execute('SELECT * FROM users WHERE email=?', (str(d.get('email', '')).strip().lower(),)).fetchone()
-    if not u or not hmac.compare_digest(u['hash'], _hash(str(d.get('password', '')), u['salt'])):
-        return err('Email atau kata sandi salah', 401)
+        gu = _google(str(d.get('idToken', '')))
+    except RuntimeError as e:
+        return err(str(e), 503)
+    if not gu:
+        return err('Login Google tidak valid', 401)
+    email = (gu.get('email') or '').lower()
+    name = (gu.get('displayName') or email.split('@')[0])[:60]
+    q('INSERT INTO hka_users(gid,email,name,created) VALUES(?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,name=excluded.name',
+      (gu['localId'], email, name, int(time.time())))
+    db().commit()
+    u = q('SELECT id,email,name FROM hka_users WHERE gid=?', (gu['localId'],)).fetchone()
     return jsonify(token=_sign(u['id']), user=_pub(u))
 
 
@@ -172,7 +232,7 @@ def files_get():
     u = _user()
     if not u:
         return err('Belum masuk', 401)
-    rows = db().execute('SELECT path,content FROM files WHERE uid=?', (u['id'],)).fetchall()
+    rows = q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall()
     return jsonify(files={r['path']: r['content'] for r in rows})
 
 
@@ -185,8 +245,7 @@ def files_put():
     put, dele = d.get('files') or {}, d.get('deleted') or []
     if not isinstance(put, dict) or not isinstance(dele, list):
         return err('Format salah')
-    c = db()
-    total = c.execute('SELECT COALESCE(SUM(LENGTH(content)),0) FROM files WHERE uid=?', (u['id'],)).fetchone()[0]
+    total = int(q('SELECT COALESCE(SUM(LENGTH(content)),0) AS t FROM hka_files WHERE uid=?', (u['id'],)).fetchone()['t'])
     now = int(time.time())
     for p, t in put.items():
         if not _path_ok(p) or not isinstance(t, str):
@@ -197,11 +256,11 @@ def files_put():
     if total > MAX_TOTAL * 2:
         return err('Penyimpanan penuh', 413)
     for p, t in put.items():
-        c.execute('INSERT INTO files(uid,path,content,updated) VALUES(?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET content=excluded.content,updated=excluded.updated', (u['id'], p, t, now))
+        q('INSERT INTO hka_files(uid,path,content,updated) VALUES(?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET content=excluded.content,updated=excluded.updated', (u['id'], p, t, now))
     for p in dele:
         if _path_ok(p):
-            c.execute('DELETE FROM files WHERE uid=? AND path=?', (u['id'], p))
-    c.commit()
+            q('DELETE FROM hka_files WHERE uid=? AND path=?', (u['id'], p))
+    db().commit()
     return jsonify(ok=True)
 
 
@@ -212,7 +271,7 @@ def zip_all():
         return err('Belum masuk', 401)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
-        for r in db().execute('SELECT path,content FROM files WHERE uid=?', (u['id'],)):
+        for r in q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall():
             z.writestr(r['path'][len(HOME):], r['content'])
     buf.seek(0)
     return send_file(buf, mimetype='application/zip', as_attachment=True, download_name='hka-fragment.zip')
@@ -228,8 +287,9 @@ def create_app():
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 12 * 1024 * 1024
     app.register_blueprint(bp)
+    app.add_url_rule('/', 'root', page)
     return app
 
 
 if __name__ == '__main__':
-    create_app().run(host='0.0.0.0', port=int(os.environ.get('HKA_PORT', 5100)))
+    create_app().run(host='0.0.0.0', port=int(os.environ.get('PORT') or os.environ.get('HKA_PORT') or 5100))
