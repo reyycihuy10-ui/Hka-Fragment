@@ -75,7 +75,11 @@ def _init():
     c.close()
 
 
-_init()
+INIT_ERR = ''
+try:
+    _init()
+except Exception as e:  # app tetap hidup, error tampil di /hka/health
+    INIT_ERR = (type(e).__name__ + ': ' + str(e)).replace(URL, '***')[:300]
 
 
 def db():
@@ -192,7 +196,7 @@ def pre(_):
 
 @bp.get('/health')
 def health():
-    return jsonify(ok=True, db='postgres' if PG else 'sqlite')
+    return jsonify(ok=not INIT_ERR, db='postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
 
 
 @bp.get('/api/config')
