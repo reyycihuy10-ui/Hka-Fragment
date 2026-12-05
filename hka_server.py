@@ -578,6 +578,13 @@ def page():
     return send_file(p) if os.path.exists(p) else Response('HkaFragment.html tidak ada di folder ini', 404)
 
 
+try:
+    import hka_host
+    hka_host.attach(bp, _user, err)
+except Exception as _e:
+    print('hka_host tidak dimuat:', _e)
+
+
 def create_app():
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
