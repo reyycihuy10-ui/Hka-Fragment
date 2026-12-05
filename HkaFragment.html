@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id" data-theme="light">
-<head><script>window.HKA_API='https://tta235mvke5c-production-cj22xd51.us-central1.suga.run/hka/api'</script>
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Hka Fragment</title>
@@ -143,7 +143,7 @@ i{font-style:normal}.com{color:var(--com)}.str{color:var(--str)}.num{color:var(-
 #tin{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--t1);font:inherit}
 #pv{position:absolute;inset:0;z-index:60;background:var(--card);display:flex;flex-direction:column;transform:translateY(100%)}
 #pf{flex:1;border:0;background:#fff}
-#au,#ex,#nw{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:16px 20px 24px;transform:translateY(100%)}
+#au,#ex,#nw,#pf{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;padding:16px 20px 24px;transform:translateY(100%)}
 #au .fld{padding:0;margin-bottom:12px}
 .ah{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.ah h2{margin:0}
 .gb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:var(--hit);margin-top:16px;background:#fff;border:1px solid #747775;border-radius:999px;color:#1F1F1F;font:500 14px/20px Roboto,var(--ui);transition:background .16s var(--e)}
@@ -160,8 +160,8 @@ i{font-style:normal}.com{color:var(--com)}.str{color:var(--str)}.num{color:var(-
 .wrap{padding:16px 32px 56px}
 .trio{grid-template-columns:repeat(3,1fr);gap:24px;padding-block:12px}
 .cd.feat{order:0;margin-block:-12px;padding-block:32px}
-#au,#ex{inset:0;margin:auto;width:400px;height:fit-content;border-radius:20px;transform:translateY(24px);opacity:0;box-shadow:0 24px 60px -20px var(--sh);transition:transform .28s var(--e),opacity .28s var(--e),visibility 0s .28s}
-#au.on,#ex.on,#nw.on{opacity:1;transition:transform .28s var(--e),opacity .28s var(--e)}
+#au,#ex,#nw,#pf{inset:0;margin:auto;width:400px;height:fit-content;border-radius:20px;transform:translateY(24px);opacity:0;box-shadow:0 24px 60px -20px var(--sh);transition:transform .28s var(--e),opacity .28s var(--e),visibility 0s .28s}
+#au.on,#ex.on,#nw.on,#pf.on{opacity:1;transition:transform .28s var(--e),opacity .28s var(--e)}
 #toast{bottom:24px}}
 @media(min-width:900px){
 #dr{position:static;visibility:visible;transform:none;width:248px;flex:none;z-index:auto}.lt{display:none!important}}
@@ -257,6 +257,17 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .nwb:active{transform:scale(.96)}.nwb .ft{width:26px;height:26px;flex:none}
 .nwb span{min-width:0;display:grid}.nwb b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nwb i{font:11px var(--mono);font-style:normal;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* v5: halaman masuk/daftar, profil, foto */
+.av{overflow:hidden}.av img,#sAv img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}#sAv{overflow:hidden}
+#au{min-height:min(76%,620px)}
+#au .seg{margin:6px 0 4px;width:100%}#au .seg button{flex:1}
+#au .cap{margin:10px 2px 0}
+#pf .ah{display:flex;align-items:center;margin-bottom:8px}#pf .ah h2{flex:1;font:600 16px var(--fig)}
+#pf .fld{padding:0;margin-bottom:12px}
+#pf .who{display:flex;align-items:center;gap:14px;margin:6px 0 16px}
+#pf .who .av{width:56px;height:56px;font-size:22px;flex:none}
+#pf .who b{display:block;font:600 15px var(--ui)}#pf .who span{font:13px var(--ui);color:var(--t2);overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -336,12 +347,19 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <section id="lp" class="pan" role="dialog" aria-modal="true" aria-labelledby="lpT"><div class="ah"><h2 id="lpT">Periksa kode</h2><button class="ib" id="lpX" aria-label="Tutup"><svg class="i"><use href="#x"/></svg></button></div><div id="lpS"></div><div id="lpL"></div></section>
 <section id="au" class="pan" role="dialog" aria-modal="true" aria-labelledby="at">
 <div class="ah"><h2 id="at">Masuk</h2><button class="ib" id="aX" aria-label="Tutup"><svg class="i"><use href="#x"/></svg></button></div>
+<div class="seg" id="atabs"><button data-v="in">Masuk</button><button data-v="up">Daftar</button></div>
 <button class="gb" id="ag"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span id="agt">Masuk dengan Google</span></button>
+<p class="cap" id="aup" hidden>Daftar hanya lewat Google. Nama dan foto profil diambil dari akun Google-mu. Setelah itu kamu bisa mengatur username dan kata sandi.</p>
+<div id="ain"><div class="or">atau pakai username</div>
+<div class="fld"><label for="auU">Username atau email</label><input id="auU" class="f" autocomplete="username" autocapitalize="off" spellcheck="false"></div>
+<div class="fld"><label for="auP">Kata sandi</label><input id="auP" class="f" type="password" autocomplete="current-password"></div>
+<button class="btn pri" id="as" style="width:100%">Masuk</button>
+<p class="cap">Username dan kata sandi hanya bisa dipakai kalau sudah diatur setelah daftar lewat Google.</p></div>
 <p class="err" id="aerr" role="alert" hidden><svg class="i" style="width:16px;height:16px"><use href="#al"/></svg><span></span></p>
 <button class="lk" id="aG">Lanjut tanpa masuk</button>
 </section>
 <section id="pv" class="pan" aria-label="Pratinjau"><div class="th"><span>Pratinjau</span><button class="ib" id="pX" aria-label="Tutup pratinjau"><svg class="i"><use href="#x"/></svg></button></div><iframe id="pf" sandbox="allow-scripts" title="Pratinjau"></iframe></section>
-<section id='ex' class='pan' role='dialog' aria-modal='true' aria-labelledby='exT'><div class='ah'><h2 id='exT'>Simpan dan ekspor</h2><button class='ib' id='exX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='tray'><div class='face' id='exL'></div></div><p class='cap' id='exN' style='margin-top:12px'></p></section><section id='nw' class='pan' role='dialog' aria-modal='true' aria-labelledby='nwT'><div class='ah'><h2 id='nwT'>Berkas baru</h2><button class='ib' id='nwX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='fld'><label for='nwn'>Nama (opsional, tanpa ekstensi)</label><input id='nwn' class='f' placeholder='contoh: main' autocapitalize='off' autocomplete='off' spellcheck='false'></div><div class='fld'><input id='nwq' class='f' type='search' placeholder='Cari jenis: python, docker, sql' autocapitalize='off' autocomplete='off' spellcheck='false' aria-label='Cari jenis berkas'></div><div id='nwL'></div></section><div id="toast" role="status" aria-live="polite"></div>
+<section id='ex' class='pan' role='dialog' aria-modal='true' aria-labelledby='exT'><div class='ah'><h2 id='exT'>Simpan dan ekspor</h2><button class='ib' id='exX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='tray'><div class='face' id='exL'></div></div><p class='cap' id='exN' style='margin-top:12px'></p></section><section id='nw' class='pan' role='dialog' aria-modal='true' aria-labelledby='nwT'><div class='ah'><h2 id='nwT'>Berkas baru</h2><button class='ib' id='nwX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='fld'><label for='nwn'>Nama (opsional, tanpa ekstensi)</label><input id='nwn' class='f' placeholder='contoh: main' autocapitalize='off' autocomplete='off' spellcheck='false'></div><div class='fld'><input id='nwq' class='f' type='search' placeholder='Cari jenis: python, docker, sql' autocapitalize='off' autocomplete='off' spellcheck='false' aria-label='Cari jenis berkas'></div><div id='nwL'></div></section><section id='pf' class='pan' role='dialog' aria-modal='true' aria-labelledby='pfT'><div class='ah'><h2 id='pfT'>Profil</h2><button class='ib' id='pfX' aria-label='Tutup'><svg class='i'><use href='#x'/></svg></button></div><div class='who'><span class='av' id='pfAv'></span><div style='min-width:0'><b id='pfNm'></b><span id='pfEm'></span></div></div><div class='fld'><label for='pfU'>Username (opsional)</label><input id='pfU' class='f' autocomplete='off' autocapitalize='off' spellcheck='false' placeholder='3-20 karakter: a-z, 0-9, titik, _'></div><div class='fld'><label for='pfP'>Kata sandi (opsional)</label><input id='pfP' class='f' type='password' autocomplete='new-password'></div><p class='err' id='pfE' role='alert' hidden><svg class='i' style='width:16px;height:16px'><use href='#al'/></svg><span></span></p><button class='btn pri' id='pfS' style='width:100%'>Simpan</button><button class='lk' id='pfL'>Lewati</button></section><div id="toast" role="status" aria-live="polite"></div>
 </div>
 <script>
 const $=s=>document.querySelector(s),H=document.documentElement,APP=$('#app'),E=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -417,12 +435,12 @@ keys.onclick=e=>{const b=e.target.closest('button');if(!b)return;ta.focus();if(b
 /* tabs, files, panels */
 $('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;const p=b.dataset.p;if(e.target.closest('[data-x]')){flush();const i=OP.indexOf(p);OP.splice(i,1);if(cur===p)cur=OP[i]||OP[i-1]||null;view();save()}else if(p!==cur)go(p)};
 $('#fl').onclick=e=>{const r=e.target.closest('.fi');if(!r)return;const p=r.dataset.p,d=e.target.closest('[data-d]');if(d){if(d.classList.contains('arm')){delete F[p];post()}else{d.classList.add('arm');setTimeout(()=>d.classList.remove('arm'),2500)}}else{go(p);pan(dr,0)}};
-function pan(el,o){el.classList.toggle('on',o);sc.classList.toggle('on',dr.classList.contains('on')||au.classList.contains('on')||ex.classList.contains('on')||$('#nw').classList.contains('on')||$('#lp').classList.contains('on'))}
+function pan(el,o){el.classList.toggle('on',o);sc.classList.toggle('on',dr.classList.contains('on')||au.classList.contains('on')||ex.classList.contains('on')||$('#nw').classList.contains('on')||$('#pf').classList.contains('on')||$('#lp').classList.contains('on'))}
 function setView(v){APP.dataset.view=v;document.querySelectorAll('#nv [data-v]').forEach(b=>b.dataset.v===v?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));if(v==='editor'){if(LL)rb();sync()}if(v==='search'){syncSO();setTimeout(()=>$('#sq').focus(),60)}if(v==='settings')$('#sUse').textContent=fmt(Object.values(F).reduce((a,t)=>a+t.length,0))}
 function term(o){tm.classList.toggle('on',o);$('#nv [data-t]').setAttribute('aria-pressed',o);if(o)setTimeout(()=>tin.focus(),290)}
 $('#nv').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v)setView(b.dataset.v);else{const o=APP.dataset.view==='editor'&&tm.classList.contains('on');setView('editor');term(!o)}};
 $('#bFiles').onclick=()=>pan(dr,1);$('#dX').onclick=()=>pan(dr,0);$('#tX').onclick=()=>term(false);$('#pX').onclick=()=>$('#pv').classList.remove('on');
-sc.onclick=()=>{pan(dr,0);pan(au,0);pan(ex,0);pan($('#nw'),0);pan($('#lp'),0)};
+sc.onclick=()=>{pan(dr,0);pan(au,0);pan(ex,0);pan($('#nw'),0);pan($('#pf'),0);pan($('#lp'),0)};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){pan(dr,0);pan(au,0);pan(ex,0);$('#pv').classList.remove('on')}});
 bRun.onclick=()=>{flush();if(/\.html?$/.test(cur)){$('#pf').srcdoc=F[cur];$('#pv').classList.add('on')}else{term(true);exec(`node "${cur}"`)}};
 function mkf(){const n=$('#nf').value.trim().replace(/["'<>&]/g,'');if(!n)return;const p=R(n,HOME);mk(p);if(F[p]==null)F[p]='';$('#nf').value='';go(p);pan(dr,0)}
@@ -440,21 +458,28 @@ const ago=t=>{const s=(Date.now()-t)/1e3;return s<60?'baru saja':s<3600?RT.forma
 function home(){$('#chips').innerHTML=TY.map(([x,l])=>`<button class="chip" data-n="${x}">${fi('a.'+x)}${l}</button>`).join('')+'<button class="chip" data-a="new">Semua jenis…</button>';
 const r=rec.filter(r=>F[r.p]!=null);$('#rec').innerHTML=r.length?`<div class="face">${r.map(r=>`<button class="rw" data-p="${r.p}">${fi(r.p)}<span class="m"><b>${E(base(r.p))}</b><span class="cap">${E(rel(r.p))}</span></span><span class="v">${ago(r.t)}<br>${fmt(F[r.p].length)}</span></button>`).join('')}</div>`:`<div class="face"><div class="emp"><span>Belum ada berkas terbaru</span><button class="btn pri" data-n="js">Berkas baru<span class="ad"><svg class="i" style="width:16px;height:16px"><use href="#ar"/></svg></span></button></div></div>`}
 $('#vHome').addEventListener('click',e=>{const p=e.target.closest('[data-p]');p&&go(p.dataset.p)});
-APP.addEventListener('click',e=>{const t=e.target.closest('[data-n],[data-a],[data-go]');if(!t)return;const d=t.dataset;if(d.n)newFile(d.n,d.fx);else if(d.a==='new')openNew();else if(d.go)setView(d.go);else if(d.a==='in'||d.a==='up')openAuth(d.a);else if(d.a==='out')AUTH.signOut().then(()=>setUser(null));else if(d.a==='big')mkBig();else if(d.a==='term'){setView('editor');term(true)}});
+APP.addEventListener('click',e=>{const t=e.target.closest('[data-n],[data-a],[data-go]');if(!t)return;const d=t.dataset;if(d.n)newFile(d.n,d.fx);else if(d.a==='new')openNew();else if(d.go)setView(d.go);else if(d.a==='in'||d.a==='up')openAuth(d.a);else if(d.a==='pf')openPf();else if(d.a==='out')AUTH.signOut().then(()=>setUser(null));else if(d.a==='big')mkBig();else if(d.a==='term'){setView('editor');term(true)}});
 /* akun */
+const avh=(u,ini)=>u&&u.photo?`<img src="${E(u.photo)}" alt="" referrerpolicy="no-referrer" data-i="${E(ini)}" onerror="this.replaceWith(this.dataset.i)">`:E(ini);
 function acct(){const u=AUTH.user,nm=u?(u.name||u.email):(S.name||'Tamu'),ini=(nm.trim()[0]||'T').toUpperCase();
-acc.className=u?'av':'btn sec';acc.innerHTML=u?E(ini):'<svg class="i"><use href="#ic-us"/></svg><span>Masuk</span>';acc.setAttribute('aria-label',u?'Akun':'Masuk atau buat akun');acc.onclick=u?()=>setView('settings'):()=>openAuth('in');
-$('#sAv').textContent=ini;$('#sNm').textContent=nm;$('#sSt').textContent=u?(u.email||'Akun terhubung'):'Mode tamu. Berkas tersimpan di perangkat ini.';
+acc.className=u?'av':'btn sec';acc.innerHTML=u?avh(u,ini):'<svg class="i"><use href="#ic-us"/></svg><span>Masuk</span>';acc.setAttribute('aria-label',u?'Akun':'Masuk atau buat akun');acc.onclick=u?()=>setView('settings'):()=>openAuth('in');
+$('#sAv').innerHTML=avh(u,ini);$('#sNm').textContent=nm;$('#sSt').textContent=u?((u.username?'@'+u.username+' \u00b7 ':'')+(u.email||'Akun terhubung')):'Mode tamu. Berkas tersimpan di perangkat ini.';
 const arrow='<span class="ad"><svg class="i" style="width:16px;height:16px"><use href="#ar"/></svg></span>';
-$('#sAct').innerHTML=u?'<span class="cap">Terhubung ke akun</span><button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun'+arrow+'</button>';
-$('#cAcc').innerHTML=`<span class="tile"><svg class="i"><use href="#fo"/></svg></span><h3>${u?'Akun terhubung':'Mode tamu'}</h3><p>${u?E(u.email||nm):'Data tersimpan di perangkat ini. Masuk untuk sinkronisasi saat backend tersambung.'}</p><div class="row2">${u?'<button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun</button>'}</div>`}
+$('#sAct').innerHTML=u?'<button class="btn sec" data-a="pf">Profil</button><button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun'+arrow+'</button>';
+$('#cAcc').innerHTML=`<span class="tile"><svg class="i"><use href="#fo"/></svg></span><h3>${u?'Akun terhubung':'Mode tamu'}</h3><p>${u?E(u.email||nm):'Data tersimpan di perangkat ini. Masuk untuk sinkronisasi saat backend tersambung.'}</p><div class="row2">${u?'<button class="btn sec" data-a="pf">Profil</button><button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun</button>'}</div>`}
 $('#sNmIn').value=S.name;$('#sNmIn').oninput=e=>{S.name=e.target.value.trim();acct();save()};
 let am='in';
-function setAm(m){const up=m==='up';$('#at').textContent=up?'Buat akun':'Masuk';$('#agt').textContent=up?'Daftar dengan Google':'Masuk dengan Google'}
+function setAm(m){const up=m==='up';am=m;$('#at').textContent=up?'Daftar':'Masuk';$('#agt').textContent=up?'Daftar dengan Google':'Masuk dengan Google';$('#ain').hidden=up;$('#aup').hidden=!up;$('#atabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===m))}
+$('#atabs').onclick=e=>{const b=e.target.closest('[data-v]');b&&(setAm(b.dataset.v),aerr(''))};
 function aerr(m){const el=$('#aerr');el.hidden=!m;el.querySelector('span').textContent=m||''}
 function openAuth(m){setAm(m);aerr('');pan(au,1)}
-async function doAuth(fn){aerr('');$('#ag').disabled=true;try{setUser(await fn());pan(au,0);toast('Berhasil masuk')}catch(x){aerr(x.message==='no'?'Server belum terhubung. Jalankan hka_server.py atau atur window.HKA_API ke alamat server.':x.message)}$('#ag').disabled=false}
+async function doAuth(fn){aerr('');$('#ag').disabled=$('#as').disabled=true;try{const u=await fn();setUser(u);pan(au,0);toast('Berhasil masuk');if(u.isNew){delete u.isNew;openPf()}}catch(x){aerr(x.message==='no'?'Server belum terhubung. Jalankan hka_server.py atau atur window.HKA_API ke alamat server.':x.message)}$('#ag').disabled=$('#as').disabled=false}
 $('#ag').onclick=()=>doAuth(()=>AUTH.google());
+$('#as').onclick=()=>doAuth(()=>AUTH.login($('#auU').value.trim(),$('#auP').value));$('#auP').onkeydown=e=>{if(e.key==='Enter')$('#as').click()};
+function perr(m){const el=$('#pfE');el.hidden=!m;el.querySelector('span').textContent=m||''}
+function openPf(){const u=AUTH.user;if(!u)return;$('#pfAv').innerHTML=avh(u,((u.name||u.email||'T').trim()[0]||'T').toUpperCase());$('#pfNm').textContent=u.name||'';$('#pfEm').textContent=u.email||'';$('#pfU').value=u.username||'';$('#pfP').value='';$('#pfP').placeholder=u.hasPw?'Kosongkan jika tidak diubah':'Opsional, minimal 8 karakter';perr('');pan($('#pf'),1)}
+$('#pfX').onclick=$('#pfL').onclick=()=>pan($('#pf'),0);
+$('#pfS').onclick=async()=>{const u=AUTH.user,b={},un=$('#pfU').value.trim().toLowerCase(),pw=$('#pfP').value;if(un&&un!==u.username)b.username=un;if(pw)b.password=pw;if(!Object.keys(b).length)return pan($('#pf'),0);$('#pfS').disabled=true;try{await AUTH.profile(b);acct();pan($('#pf'),0);toast('Profil disimpan')}catch(x){perr(x.message==='no'?'Server belum terhubung':x.message)}$('#pfS').disabled=false};
 $('#aX').onclick=$('#aG').onclick=()=>pan(au,0);
 /* pengaturan */
 function applyS(){H.dataset.theme=S.theme;H.style.setProperty('--fs',S.fs+'px');H.style.setProperty('--tfs',(S.tfs||11)+'px');LH=Math.round(S.fs*1.6);H.style.setProperty('--lh',LH+'px');ta.style.tabSize=pre.style.tabSize=S.tab;ta.wrap=S.wrap?'soft':'off';ed.classList.toggle('wrap-on',S.wrap);ed.classList.toggle('nn',!S.num||S.wrap);$('#sFs').value=S.fs;$('#oFs').textContent=S.fs;
@@ -713,6 +738,8 @@ const fin=async j=>{setT(j.token);AUTH.user=j.user;try{await pull()}catch(e){}re
 let FB=null;const ld=u=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>no(Error('Gagal memuat Firebase. Cek koneksi.'));document.head.appendChild(s)});
 async function fbInit(){if(FB)return FB;const c=await api('GET','/config');if(!c.apiKey||!c.projectId)throw Error('Firebase belum diatur di server');await ld('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');await ld('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');firebase.initializeApp(c);return FB=firebase}
 AUTH.google=async()=>{const f=await fbInit();let r;try{r=await f.auth().signInWithPopup(new f.auth.GoogleAuthProvider())}catch(e){throw Error(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request'?'Masuk dibatalkan':e.code==='auth/unauthorized-domain'?'Domain belum ditambahkan di Firebase (Authorized domains)':e.code==='auth/popup-blocked'?'Popup diblokir, izinkan popup lalu coba lagi':e.message)}return fin(await api('POST','/google',{idToken:await r.user.getIdToken()}))};
+AUTH.login=async(i,p)=>fin(await api('POST','/login',{id:i,password:p}));
+AUTH.profile=async b=>{const j=await api('POST','/profile',b);AUTH.user=j.user;return j.user};
 AUTH.signOut=async()=>{try{FB&&await FB.auth().signOut()}catch(e){}setT('');for(const k in SYN)delete SYN[k]};
 window.HKA.sync=push;window.HKA.pushSoon=pushSoon;
 const sv0=save;save=function(){sv0();if(AUTH.user)pushSoon()};

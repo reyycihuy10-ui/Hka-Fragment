@@ -3,7 +3,7 @@
 Jalan sendiri:   python hka_server.py        (port dari HKA_PORT, default 5100)
 Gabung ke app:   from hka_server import bp ; app.register_blueprint(bp)
 
-Login: HANYA Google lewat Firebase Auth. Frontend kirim ID token ke /hka/api/google.
+Daftar: HANYA Google (Firebase Auth). Setelah itu boleh atur username + kata sandi (/api/profile) lalu login lewat /api/login.
 
 Env (boleh di sugaapp.env):
   DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Kosong = SQLite lokal.
@@ -72,6 +72,14 @@ def _init():
     cur.execute(f'CREATE TABLE IF NOT EXISTS hka_users(id {pk} PRIMARY KEY, gid TEXT UNIQUE NOT NULL, email TEXT, name TEXT, created BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     c.commit()
+    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT'):
+        try:
+            cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
+            c.commit()
+        except Exception:
+            c.rollback()
+    cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS hka_users_username ON hka_users(username)')
+    c.commit()
     c.close()
 
 
@@ -104,6 +112,13 @@ def _close(_):
         d.close()
 
 
+def _hash(pw, salt):
+    return hashlib.pbkdf2_hmac('sha256', pw.encode(), bytes.fromhex(salt), 200_000).hex()
+
+
+COLS = 'id,email,name,username,photo,pw_hash'
+
+
 def _sign(uid):
     body = base64.urlsafe_b64encode(json.dumps({'u': uid, 'e': int(time.time()) + TOKEN_TTL}).encode()).decode().rstrip('=')
     sig = hmac.new(SECRET, body.encode(), hashlib.sha256).hexdigest()
@@ -126,11 +141,11 @@ def _user():
     uid = _verify(h[7:]) if h.startswith('Bearer ') else None
     if not uid:
         return None
-    return q('SELECT id,email,name FROM hka_users WHERE id=?', (uid,)).fetchone()
+    return q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (uid,)).fetchone()
 
 
 def _pub(u):
-    return {'id': u['id'], 'email': u['email'], 'name': u['name']}
+    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash'])}
 
 
 def err(msg, code=400):
@@ -218,11 +233,65 @@ def google():
         return err('Login Google tidak valid', 401)
     email = (gu.get('email') or '').lower()
     name = (gu.get('displayName') or email.split('@')[0])[:60]
-    q('INSERT INTO hka_users(gid,email,name,created) VALUES(?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,name=excluded.name',
-      (gu['localId'], email, name, int(time.time())))
+    photo = gu.get('photoUrl') or ''
+    if not photo.startswith('https://'):
+        photo = ''
+    gid = gu['localId']
+    existed = q('SELECT 1 FROM hka_users WHERE gid=?', (gid,)).fetchone()
+    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,name=excluded.name,photo=excluded.photo',
+      (gid, email, name, photo, int(time.time())))
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
+    if not u['username']:
+        q('UPDATE hka_users SET username=? WHERE id=?', (_default_username(email), u['id']))
+        u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     db().commit()
-    u = q('SELECT id,email,name FROM hka_users WHERE gid=?', (gu['localId'],)).fetchone()
+    return jsonify(token=_sign(u['id']), user=dict(_pub(u), isNew=not existed))
+
+
+def _default_username(email):
+    base = re.sub(r'[^a-z0-9_.]', '', email.split('@')[0].lower())[:16]
+    base = (base + 'user')[:16] if len(base) < 3 else base
+    cand, n = base, 0
+    while q('SELECT 1 FROM hka_users WHERE username=?', (cand,)).fetchone():
+        n += 1
+        cand = f'{base}{n}'
+    return cand
+
+
+@bp.post('/api/login')
+def login():
+    if _limited():
+        return err('Terlalu banyak percobaan, coba lagi nanti', 429)
+    d = request.get_json(silent=True) or {}
+    ident, pw = str(d.get('id', '')).strip().lower(), str(d.get('password', ''))
+    u = q('SELECT ' + COLS + ',pw_salt FROM hka_users WHERE username=? OR email=?', (ident, ident)).fetchone()
+    if not u or not u['pw_hash'] or not hmac.compare_digest(u['pw_hash'], _hash(pw, u['pw_salt'])):
+        return err('Username atau kata sandi salah, atau akun belum punya kata sandi', 401)
     return jsonify(token=_sign(u['id']), user=_pub(u))
+
+
+@bp.post('/api/profile')
+def profile():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    d = request.get_json(silent=True) or {}
+    if 'username' in d:
+        un = str(d['username']).strip().lower()
+        if not re.fullmatch(r'[a-z0-9_.]{3,20}', un):
+            return err('Username 3-20 karakter: huruf kecil, angka, titik, garis bawah')
+        if q('SELECT 1 FROM hka_users WHERE username=? AND id<>?', (un, u['id'])).fetchone():
+            return err('Username sudah dipakai', 409)
+        q('UPDATE hka_users SET username=? WHERE id=?', (un, u['id']))
+    pw = d.get('password')
+    if pw:
+        pw = str(pw)
+        if len(pw) < 8:
+            return err('Kata sandi minimal 8 karakter')
+        salt = secrets.token_hex(16)
+        q('UPDATE hka_users SET pw_salt=?,pw_hash=? WHERE id=?', (salt, _hash(pw, salt), u['id']))
+    db().commit()
+    return jsonify(user=_pub(q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (u['id'],)).fetchone()))
 
 
 @bp.get('/api/me')
