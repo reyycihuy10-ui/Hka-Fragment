@@ -940,7 +940,7 @@ const AIO=['openai','claude','gemini','groq','deepseek','qwen','other'];
 const AIP={
 openai:{n:'ChatGPT',s:'OpenAI',base:'https://api.openai.com/v1',f:'o',pre:'sk-',def:'gpt-5.6-sol',ml:['gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna','gpt-5.5','gpt-5.4','gpt-5.1','gpt-4.1','gpt-4.1-mini','gpt-4o','gpt-4o-mini'],dash:'platform.openai.com'},
 claude:{n:'Claude',s:'Anthropic',base:'https://api.anthropic.com/v1',f:'a',pre:'sk-ant-',def:'claude-sonnet-5-5',ml:['claude-mythos-5-2','claude-fable-5-2','claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5','claude-sonnet-4-6'],dash:'console.anthropic.com'},
-gemini:{n:'Gemini',s:'Google',base:'https://generativelanguage.googleapis.com/v1beta/openai',f:'o',pre:'AIza',def:'gemini-3.8-flash',ml:['gemini-4-carbon','gemini-4-neon','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-pro-preview','gemini-3.1-flash-lite','gemini-3-flash-preview','gemini-2.5-flash-lite'],dash:'aistudio.google.com'},
+gemini:{n:'Gemini',s:'Google',base:'https://generativelanguage.googleapis.com/v1beta/openai',f:'o',pre:'AIza',pre2:'AQ.',def:'gemini-3.8-flash',ml:['gemini-4-carbon','gemini-4-neon','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-pro-preview','gemini-3.1-flash-lite','gemini-3-flash-preview','gemini-2.5-flash-lite'],dash:'aistudio.google.com'},
 groq:{n:'Groq',s:'GroqCloud',base:'https://api.groq.com/openai/v1',f:'o',pre:'gsk_',def:'openai/gpt-oss-120b',ml:['openai/gpt-oss-120b','openai/gpt-oss-20b','qwen/qwen3.8-27b','groq/compound','minimaxai/minimax-m2.7'],dash:'console.groq.com'},
 deepseek:{n:'DeepSeek',s:'DeepSeek',base:'https://api.deepseek.com',f:'o',pre:'sk-',def:'deepseek-flash',ml:['deepseek-flash','deepseek-v4-pro'],dash:'platform.deepseek.com'},
 qwen:{n:'Qwen',s:'Alibaba Cloud',f:'o',pre:'sk-',def:'qwen3.8-max',ml:['qwen3.8-max','qwen3.8-flash','qwen3.7-max','qwen3.7-plus','qwen3.6-plus','qwen3.6-flash','qwen3-max','qwen-plus','qwen-flash','qwen3-coder-plus','qwen3-coder-flash'],dash:'modelstudio.console.alibabacloud.com'},
@@ -998,7 +998,7 @@ const aiModel=p=>{const k=AIP[p],c=aic(p);if(k.custom)return(c.model||'').trim()
 const aiEp=p=>{const k=AIP[p],c=aic(p);if(k.custom)return{b:(c.base||'').trim().replace(/\/+$/,''),f:c.fmt||'o'};return{b:p==='qwen'?QR[c.region||'sg']:k.base,f:k.f}};
 const aiReady=p=>{const k=AIP[p],c=aic(p);return !!(aiModel(p)&&aiEp(p).b&&(k.custom||c.key))};
 const aiMask=k=>k?(k.length<=8?'\u2022\u2022\u2022\u2022':k.slice(0,4)+'\u2026'+k.slice(-4)):'';
-const aiKeyChk=(p,k)=>{const q=AIP[p];if(!k)return q.custom?'':'Isi API key dulu';if(/\s/.test(k))return'Key tidak boleh mengandung spasi';if(!q.custom&&!k.startsWith(q.pre))return'Key '+q.n+' resmi harus diawali "'+q.pre+'"';return''};
+const aiKeyChk=(p,k)=>{const q=AIP[p];if(!k)return q.custom?'':'Isi API key dulu';if(/\s/.test(k))return'Key tidak boleh mengandung spasi';if(!q.custom&&!k.startsWith(q.pre)&&!(q.pre2&&k.startsWith(q.pre2)))return'Key '+q.n+' resmi harus diawali "'+q.pre+'"'+(q.pre2?' atau "'+q.pre2+'"':'');return''};
 const aiCap=(t,n)=>t.length>n?t.slice(0,n)+'\n\u2026(dipotong)':t;
 function aiCtx(){if(AI.scope==='none')return'';flush();let s='Konteks: pengguna memakai editor kode Hka Fragment. Direktori kerja '+HOME+'.';
 if(AI.scope==='active'){s+=cur&&F[cur]!=null?'\n\nBerkas aktif: '+cur+'\n'+AFN+'\n'+aiCap(F[cur],60000)+'\n'+AFN:'\n\nTidak ada berkas aktif.'}
