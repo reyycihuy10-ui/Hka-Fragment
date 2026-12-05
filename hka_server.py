@@ -15,9 +15,11 @@ Env (boleh di sugaapp.env):
   HKA_ORIGIN           asal yang boleh memanggil API, pisah koma, default *
   PORT / HKA_PORT      port saat jalan sendiri (PORT dari host dipakai dulu, default 5100)
   HKA_DB               lokasi SQLite bila DATABASE_URL kosong (default hka.db)
+  HKA_DATA             folder berkas besar/biner/gambar/zip (default ./hka_data)
+  HKA_QUOTA            kuota per akun dalam byte (default 10**6 * 2**40 = 1.000.000 TB)
 Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
-import base64, hashlib, hmac, io, json, os, re, secrets, sqlite3, time, urllib.request, urllib.error, zipfile
+import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
 from flask import Blueprint, Flask, Response, g, jsonify, request, send_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,8 +28,9 @@ URL = os.environ.get('DATABASE_URL', '').strip()
 ORIGINS = [o.strip() for o in os.environ.get('HKA_ORIGIN', '*').split(',') if o.strip()]
 FB_KEY = os.environ.get('HKA_FB_API_KEY', '').strip()
 FB_PROJECT = os.environ.get('HKA_FB_PROJECT_ID', '').strip()
-MAX_FILE = 2 * 1024 * 1024          # 2 MB per berkas
-MAX_TOTAL = 50 * 1024 * 1024        # 50 MB per akun
+MAX_FILE = 8 * 1024 * 1024          # berkas teks yang disimpan di database (lebih besar jadi blob di disk)
+QUOTA = int(os.environ.get('HKA_QUOTA', 10 ** 6 * 2 ** 40))   # 1.000.000 TB per akun
+DATA = os.environ.get('HKA_DATA', os.path.join(HERE, 'hka_data'))
 TOKEN_TTL = 30 * 86400
 HOME = '/home/user/'
 
@@ -71,6 +74,8 @@ def _init():
         cur.execute('PRAGMA journal_mode=WAL')
     cur.execute(f'CREATE TABLE IF NOT EXISTS hka_users(id {pk} PRIMARY KEY, gid TEXT UNIQUE NOT NULL, email TEXT, name TEXT, created BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_blobs(uid INTEGER, path TEXT, fid TEXT, size BIGINT, mime TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_dirs(uid INTEGER, path TEXT, PRIMARY KEY(uid,path))')
     c.commit()
     for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT'):
         try:
@@ -138,7 +143,7 @@ def _verify(tok):
 
 def _user():
     h = request.headers.get('Authorization', '')
-    uid = _verify(h[7:]) if h.startswith('Bearer ') else None
+    uid = _verify(h[7:] if h.startswith('Bearer ') else request.args.get('t', ''))
     if not uid:
         return None
     return q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (uid,)).fetchone()
@@ -200,7 +205,7 @@ def cors(r):
         r.headers['Access-Control-Allow-Origin'] = o
         r.headers['Vary'] = 'Origin'
         r.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
-        r.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, OPTIONS'
+        r.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
     return r
 
 
@@ -217,7 +222,7 @@ def health():
 @bp.get('/api/config')
 def config():
     e = os.environ.get
-    return jsonify(apiKey=FB_KEY, authDomain=e('HKA_FB_AUTH_DOMAIN', ''), projectId=FB_PROJECT, appId=e('HKA_FB_APP_ID', ''))
+    return jsonify(quota=QUOTA, apiKey=FB_KEY, authDomain=e('HKA_FB_AUTH_DOMAIN', ''), projectId=FB_PROJECT, appId=e('HKA_FB_APP_ID', ''))
 
 
 @bp.post('/api/google')
@@ -323,7 +328,7 @@ def files_put():
     put, dele = d.get('files') or {}, d.get('deleted') or []
     if not isinstance(put, dict) or not isinstance(dele, list):
         return err('Format salah')
-    total = int(q('SELECT COALESCE(SUM(LENGTH(content)),0) AS t FROM hka_files WHERE uid=?', (u['id'],)).fetchone()['t'])
+    total = 0
     now = int(time.time())
     for p, t in put.items():
         if not _path_ok(p) or not isinstance(t, str):
@@ -331,7 +336,7 @@ def files_put():
         if len(t) > MAX_FILE:
             return err('Berkas terlalu besar: ' + p, 413)
         total += len(t)
-    if total > MAX_TOTAL * 2:
+    if _used(u['id']) + total > QUOTA:
         return err('Penyimpanan penuh', 413)
     for p, t in put.items():
         q('INSERT INTO hka_files(uid,path,content,updated) VALUES(?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET content=excluded.content,updated=excluded.updated', (u['id'], p, t, now))
@@ -347,12 +352,148 @@ def zip_all():
     u = _user()
     if not u:
         return err('Belum masuk', 401)
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+    buf = tempfile.TemporaryFile()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for r in q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall():
             z.writestr(r['path'][len(HOME):], r['content'])
+        for r in q('SELECT path,fid FROM hka_blobs WHERE uid=?', (u['id'],)).fetchall():
+            fp = _bp(u['id'], r['fid'])
+            if os.path.exists(fp):
+                z.write(fp, r['path'][len(HOME):])
     buf.seek(0)
     return send_file(buf, mimetype='application/zip', as_attachment=True, download_name='hka-fragment.zip')
+
+
+# ---- proyek akun: berkas besar/biner (gambar, zip, video, dll) disimpan di disk, batas = QUOTA ----
+def _bp(uid, fid):
+    d = os.path.join(DATA, str(uid))
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, fid)
+
+
+def _used(uid):
+    a = q('SELECT COALESCE(SUM(LENGTH(content)),0) AS t FROM hka_files WHERE uid=?', (uid,)).fetchone()['t']
+    b = q('SELECT COALESCE(SUM(size),0) AS t FROM hka_blobs WHERE uid=?', (uid,)).fetchone()['t']
+    return int(a) + int(b)
+
+
+@bp.get('/api/meta')
+def meta():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    bl = {r['path']: {'size': int(r['size']), 'mime': r['mime'], 'updated': r['updated']} for r in q('SELECT path,size,mime,updated FROM hka_blobs WHERE uid=?', (u['id'],)).fetchall()}
+    dirs = [r['path'] for r in q('SELECT path FROM hka_dirs WHERE uid=?', (u['id'],)).fetchall()]
+    return jsonify(blobs=bl, dirs=dirs, used=_used(u['id']), quota=QUOTA)
+
+
+@bp.put('/api/blob')
+def blob_put():
+    """Unggah per potongan: ?path=&offset=&total= , badan = byte mentah. Potongan pertama (offset 0) membuat/menimpa berkas."""
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    p = request.args.get('path', '')
+    try:
+        off, total = int(request.args.get('offset', 0)), int(request.args.get('total', 0))
+    except ValueError:
+        return err('Parameter salah')
+    if not _path_ok(p) or off < 0 or total < 0 or off > total:
+        return err('Nama berkas atau parameter tidak valid')
+    row = q('SELECT fid,size FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
+    if off == 0 and _used(u['id']) - (int(row['size']) if row else 0) + total > QUOTA:
+        return err('Penyimpanan penuh', 413)
+    fid = row['fid'] if row else secrets.token_hex(12)
+    fp = _bp(u['id'], fid)
+    if off and not os.path.exists(fp):
+        return err('Potongan sebelumnya hilang, ulangi unggahan', 409)
+    n = 0
+    with open(fp, 'r+b' if off else 'wb') as f:
+        f.seek(off)
+        while True:
+            b = request.stream.read(1 << 20)
+            if not b:
+                break
+            f.write(b)
+            n += len(b)
+    mime = mimetypes.guess_type(p)[0] or 'application/octet-stream'
+    q('DELETE FROM hka_files WHERE uid=? AND path=?', (u['id'], p))
+    q('INSERT INTO hka_blobs(uid,path,fid,size,mime,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET size=excluded.size,mime=excluded.mime,updated=excluded.updated',
+      (u['id'], p, fid, off + n, mime, int(time.time())))
+    db().commit()
+    return jsonify(ok=True, size=off + n)
+
+
+@bp.get('/api/blob')
+def blob_get():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    p = request.args.get('path', '')
+    r = q('SELECT fid,mime FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
+    fp = _bp(u['id'], r['fid']) if r else ''
+    if not r or not os.path.exists(fp):
+        return err('Tidak ada', 404)
+    return send_file(fp, mimetype=r['mime'], conditional=True, as_attachment=request.args.get('dl') == '1', download_name=os.path.basename(p))
+
+
+def _rm_prefix(uid, p):
+    """Hapus berkas (teks/blob) dan folder di bawah p, termasuk p sendiri."""
+    for r in q('SELECT path,fid FROM hka_blobs WHERE uid=? AND path LIKE ?', (uid, p + '%')).fetchall():
+        if r['path'] == p or r['path'].startswith(p + '/'):
+            try:
+                os.remove(_bp(uid, r['fid']))
+            except OSError:
+                pass
+            q('DELETE FROM hka_blobs WHERE uid=? AND path=?', (uid, r['path']))
+    for t in ('hka_files', 'hka_dirs'):
+        for r in q('SELECT path FROM ' + t + ' WHERE uid=? AND path LIKE ?', (uid, p + '%')).fetchall():
+            if r['path'] == p or r['path'].startswith(p + '/'):
+                q('DELETE FROM ' + t + ' WHERE uid=? AND path=?', (uid, r['path']))
+
+
+@bp.delete('/api/blob')
+def blob_del():
+    u = _user()
+    p = request.args.get('path', '')
+    if not u:
+        return err('Belum masuk', 401)
+    if not _path_ok(p) or p.rstrip('/') == HOME.rstrip('/'):
+        return err('Jalur tidak valid')
+    _rm_prefix(u['id'], p)
+    db().commit()
+    return jsonify(ok=True)
+
+
+@bp.post('/api/dir')
+def dir_add():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    p = str((request.get_json(silent=True) or {}).get('path', ''))
+    if not _path_ok(p):
+        return err('Jalur tidak valid')
+    q('INSERT INTO hka_dirs(uid,path) VALUES(?,?) ON CONFLICT(uid,path) DO NOTHING', (u['id'], p))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@bp.post('/api/move')
+def move():
+    """Pindah/ubah nama berkas biner atau folder (awalan jalur): {from,to}."""
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    d = request.get_json(silent=True) or {}
+    a, b = str(d.get('from', '')), str(d.get('to', ''))
+    if not (_path_ok(a) and _path_ok(b)) or b == a or b.startswith(a + '/'):
+        return err('Jalur tidak valid')
+    for t in ('hka_blobs', 'hka_files', 'hka_dirs'):
+        for r in q('SELECT path FROM ' + t + ' WHERE uid=? AND path LIKE ?', (u['id'], a + '%')).fetchall():
+            if r['path'] == a or r['path'].startswith(a + '/'):
+                q('UPDATE ' + t + ' SET path=? WHERE uid=? AND path=?', (b + r['path'][len(a):], u['id'], r['path']))
+    db().commit()
+    return jsonify(ok=True)
 
 
 @bp.get('/')
@@ -363,7 +504,7 @@ def page():
 
 def create_app():
     app = Flask(__name__)
-    app.config['MAX_CONTENT_LENGTH'] = 12 * 1024 * 1024
+    app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
     app.register_blueprint(bp)
     app.add_url_rule('/', 'root', page)
     return app
