@@ -238,7 +238,7 @@ def google():
         photo = ''
     gid = gu['localId']
     existed = q('SELECT 1 FROM hka_users WHERE gid=?', (gid,)).fetchone()
-    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,name=excluded.name,photo=excluded.photo',
+    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,photo=excluded.photo',
       (gid, email, name, photo, int(time.time())))
     u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     if not u['username']:
@@ -276,6 +276,11 @@ def profile():
     if not u:
         return err('Belum masuk', 401)
     d = request.get_json(silent=True) or {}
+    if 'name' in d:
+        nm = str(d['name']).strip()[:60]
+        if not nm:
+            return err('Nama tidak boleh kosong')
+        q('UPDATE hka_users SET name=? WHERE id=?', (nm, u['id']))
     if 'username' in d:
         un = str(d['username']).strip().lower()
         if not re.fullmatch(r'[a-z0-9_.]{3,20}', un):
@@ -305,8 +310,8 @@ def files_get():
     u = _user()
     if not u:
         return err('Belum masuk', 401)
-    rows = q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall()
-    return jsonify(files={r['path']: r['content'] for r in rows})
+    rows = q('SELECT path,content,updated FROM hka_files WHERE uid=?', (u['id'],)).fetchall()
+    return jsonify(files={r['path']: r['content'] for r in rows}, times={r['path']: r['updated'] for r in rows})
 
 
 @bp.put('/api/files')
