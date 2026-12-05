@@ -78,7 +78,7 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_blobs(uid INTEGER, path TEXT, fid TEXT, size BIGINT, mime TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_dirs(uid INTEGER, path TEXT, PRIMARY KEY(uid,path))')
     c.commit()
-    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT'):
+    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT'):
         try:
             cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
             c.commit()
@@ -233,6 +233,27 @@ def _pubhost(h):
         return True
     except Exception:
         return False
+
+
+@bp.route('/api/ai-settings', methods=['GET', 'PUT'])
+def ai_settings():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    if request.method == 'GET':
+        r = q('SELECT ai_set, ai_ts FROM hka_users WHERE id=?', (u['id'],)).fetchone()
+        try:
+            d = json.loads(r['ai_set']) if r and r['ai_set'] else None
+        except Exception:
+            d = None
+        return jsonify(data=d, ts=int((r['ai_ts'] if r else 0) or 0))
+    d = request.get_json(silent=True) or {}
+    raw = json.dumps(d.get('data') or {}, separators=(',', ':'))
+    if len(raw) > 200000:
+        return err('Pengaturan terlalu besar.', 413)
+    q('UPDATE hka_users SET ai_set=?, ai_ts=? WHERE id=?', (raw, int(d.get('ts') or time.time() * 1000), u['id']))
+    db().commit()
+    return jsonify(ok=True)
 
 
 @bp.route('/api/ai-proxy', methods=['POST'])
