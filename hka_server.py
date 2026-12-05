@@ -20,6 +20,7 @@ Env (boleh di sugaapp.env):
 Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
+import ipaddress, socket, urllib.parse
 from flask import Blueprint, Flask, Response, g, jsonify, request, send_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -212,6 +213,60 @@ def cors(r):
 @bp.route('/api/<path:_>', methods=['OPTIONS'])
 def pre(_):
     return '', 204
+
+
+class _NoRedir(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+_opener = urllib.request.build_opener(_NoRedir)
+_AIH = {'content-type', 'authorization', 'x-api-key', 'anthropic-version', 'anthropic-dangerous-direct-browser-access', 'x-goog-api-key'}
+
+
+def _pubhost(h):
+    try:
+        for i in socket.getaddrinfo(h, 443):
+            a = ipaddress.ip_address(i[4][0])
+            if a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast:
+                return False
+        return True
+    except Exception:
+        return False
+
+
+@bp.route('/api/ai-proxy', methods=['POST'])
+def ai_proxy():
+    if not _user():
+        return err('Login akun Hka dulu untuk memakai relay AI.', 401)
+    d = request.get_json(silent=True) or {}
+    u = d.get('url') or ''
+    pu = urllib.parse.urlparse(u)
+    m = d.get('method') if d.get('method') in ('GET', 'POST') else 'POST'
+    if pu.scheme != 'https' or not pu.hostname or not _pubhost(pu.hostname):
+        return err('URL provider tidak valid.')
+    hd = {k: str(v) for k, v in (d.get('headers') or {}).items() if k.lower() in _AIH}
+    body = d.get('body')
+    data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
+    try:
+        r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=120)
+    except urllib.error.HTTPError as e:
+        r = e
+    except Exception:
+        return err('Relay gagal terhubung ke provider.', 502)
+    rd = getattr(r, 'read1', None) or r.read
+
+    def gen():
+        try:
+            while True:
+                c = rd(4096)
+                if not c:
+                    break
+                yield c
+        finally:
+            r.close()
+    code = getattr(r, 'status', None) or r.code
+    return Response(gen(), status=code, content_type=r.headers.get('Content-Type', 'application/json'), headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
 
 
 @bp.get('/health')
