@@ -78,7 +78,7 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_blobs(uid INTEGER, path TEXT, fid TEXT, size BIGINT, mime TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_dirs(uid INTEGER, path TEXT, PRIMARY KEY(uid,path))')
     c.commit()
-    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT'):
+    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER'):
         try:
             cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
             c.commit()
@@ -360,7 +360,7 @@ def google():
         if old:
             q('UPDATE hka_users SET gid=? WHERE id=?', (gid, old['id']))
             existed = old
-    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,photo=excluded.photo',
+    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,photo=CASE WHEN COALESCE(hka_users.photo_c,0)=1 THEN hka_users.photo ELSE excluded.photo END',
       (gid, email, name, photo, int(time.time())))
     u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     if not u['username']:
@@ -403,6 +403,11 @@ def profile():
         if not nm:
             return err('Nama tidak boleh kosong')
         q('UPDATE hka_users SET name=? WHERE id=?', (nm, u['id']))
+    if 'photo' in d:
+        ph = str(d['photo'] or '')
+        if ph and (len(ph) > 150000 or not re.fullmatch(r'data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+', ph)):
+            return err('Foto tidak valid atau terlalu besar')
+        q('UPDATE hka_users SET photo=?, photo_c=? WHERE id=?', (ph, 1 if ph else 0, u['id']))
     if 'username' in d:
         un = str(d['username']).strip().lower()
         if not re.fullmatch(r'[a-z0-9_.]{3,20}', un):
