@@ -13,6 +13,11 @@ Env (boleh di sugaapp.env):
   HKA_FB_PROJECT_ID    Firebase project id
   HKA_FB_APP_ID        Firebase web app id
   HKA_ORIGIN           asal yang boleh memanggil API, pisah koma, default *
+                       contoh: https://app.us-central1.suga.run,https://situsmu.com (tanpa path, tanpa / di akhir)
+  HKA_SOL_KEY          API key router untuk model trial GPT-6.2 Sol (wajib agar trial jalan)
+  HKA_SOL_BASE         base URL router (default https://router.bangunweb.com/v1)
+  HKA_SOL_MODEL        model id di router (default gpt-6.2-sol)
+  HKA_SOL_FREE         jatah pesan gratis per akun, seumur hidup (default 5)
   PORT / HKA_PORT      port saat jalan sendiri (PORT dari host dipakai dulu, default 5100)
   HKA_DB               lokasi SQLite bila DATABASE_URL kosong (default hka.db)
   HKA_DATA             folder berkas besar/biner/gambar/zip (default ./hka_data)
@@ -33,6 +38,10 @@ MAX_FILE = 8 * 1024 * 1024          # berkas teks yang disimpan di database (leb
 QUOTA = int(os.environ.get('HKA_QUOTA', 100_000_000))   # 100 MB per akun
 DATA = os.environ.get('HKA_DATA', os.path.join(HERE, 'hka_data'))
 TOKEN_TTL = 30 * 86400
+SOL_KEY = os.environ.get('HKA_SOL_KEY', '').strip()
+SOL_BASE = os.environ.get('HKA_SOL_BASE', 'https://router.bangunweb.com/v1').strip().rstrip('/')
+SOL_MODEL = os.environ.get('HKA_SOL_MODEL', 'gpt-6.2-sol').strip()
+SOL_FREE = int(os.environ.get('HKA_SOL_FREE', 5))
 HOME = '/home/user/'
 
 if URL.startswith('prisma'):
@@ -78,7 +87,7 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_blobs(uid INTEGER, path TEXT, fid TEXT, size BIGINT, mime TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_dirs(uid INTEGER, path TEXT, PRIMARY KEY(uid,path))')
     c.commit()
-    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER'):
+    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0'):
         try:
             cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
             c.commit()
@@ -243,6 +252,7 @@ def cors(r):
         r.headers['Vary'] = 'Origin'
         r.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
         r.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+        r.headers['Access-Control-Expose-Headers'] = 'X-Sol-Left'
     return r
 
 
@@ -324,6 +334,72 @@ def ai_proxy():
             r.close()
     code = getattr(r, 'status', None) or r.code
     return Response(gen(), status=code, content_type=r.headers.get('Content-Type', 'application/json'), headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
+
+
+def _sol_left(uid):
+    r = q('SELECT sol_used FROM hka_users WHERE id=?', (uid,)).fetchone()
+    return max(0, SOL_FREE - int((r['sol_used'] if r else 0) or 0))
+
+
+@bp.get('/api/sol/status')
+def sol_status():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    return jsonify(enabled=bool(SOL_KEY), free=SOL_FREE, left=_sol_left(u['id']))
+
+
+@bp.post('/api/sol/chat')
+def sol_chat():
+    u = _user()
+    if not u:
+        return err('Login akun Hka dulu untuk memakai trial GPT-6.2 Sol.', 401)
+    if not SOL_KEY:
+        return err('Trial GPT-6.2 Sol belum diaktifkan di server (HKA_SOL_KEY kosong).', 503)
+    d = request.get_json(silent=True) or {}
+    if not isinstance(d.get('messages'), list):
+        return err('Body tidak valid.')
+    # klaim 1 jatah secara atomik; gagal bila sudah habis
+    cur = q('UPDATE hka_users SET sol_used=COALESCE(sol_used,0)+1 WHERE id=? AND COALESCE(sol_used,0)<?', (u['id'], SOL_FREE))
+    db().commit()
+    if cur.rowcount < 1:
+        return err('Trial GPT-6.2 Sol habis (%d pesan per akun). Pemakaian selanjutnya berbayar. Pakai model lain atau isi API key sendiri.' % SOL_FREE, 402)
+
+    def refund():
+        q('UPDATE hka_users SET sol_used=MAX(COALESCE(sol_used,0)-1,0) WHERE id=?' if not PG else 'UPDATE hka_users SET sol_used=GREATEST(COALESCE(sol_used,0)-1,0) WHERE id=?', (u['id'],))
+        db().commit()
+    d['model'] = SOL_MODEL
+    d['stream'] = True
+    body = json.dumps(d).encode()
+    if len(body) > 8_000_000:
+        refund()
+        return err('Pesan terlalu besar.', 413)
+    req = urllib.request.Request(SOL_BASE + '/chat/completions', data=body, method='POST',
+                                 headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SOL_KEY})
+    try:
+        r = _opener.open(req, timeout=120)
+    except urllib.error.HTTPError as e:
+        r = e
+    except Exception:
+        refund()
+        return err('Server router tidak terjangkau. Jatah trial tidak terpakai.', 502)
+    code = getattr(r, 'status', None) or r.code
+    if code >= 400:
+        refund()
+    left = _sol_left(u['id'])
+    rd = getattr(r, 'read1', None) or r.read
+
+    def gen():
+        try:
+            while True:
+                c = rd(4096)
+                if not c:
+                    break
+                yield c
+        finally:
+            r.close()
+    return Response(gen(), status=code, content_type=r.headers.get('Content-Type', 'application/json'),
+                    headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache', 'X-Sol-Left': str(left)})
 
 
 @bp.get('/health')
