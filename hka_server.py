@@ -16,7 +16,7 @@ Env (boleh di sugaapp.env):
   PORT / HKA_PORT      port saat jalan sendiri (PORT dari host dipakai dulu, default 5100)
   HKA_DB               lokasi SQLite bila DATABASE_URL kosong (default hka.db)
   HKA_DATA             folder berkas besar/biner/gambar/zip (default ./hka_data)
-  HKA_QUOTA            kuota per akun dalam byte (default 10**6 * 2**40 = 1.000.000 TB)
+  HKA_QUOTA            kuota per akun dalam byte (default 100000000 = 100 MB)
 Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
@@ -30,7 +30,7 @@ ORIGINS = [o.strip() for o in os.environ.get('HKA_ORIGIN', '*').split(',') if o.
 FB_KEY = os.environ.get('HKA_FB_API_KEY', '').strip()
 FB_PROJECT = os.environ.get('HKA_FB_PROJECT_ID', '').strip()
 MAX_FILE = 8 * 1024 * 1024          # berkas teks yang disimpan di database (lebih besar jadi blob di disk)
-QUOTA = int(os.environ.get('HKA_QUOTA', 10 ** 6 * 2 ** 40))   # 1.000.000 TB per akun
+QUOTA = int(os.environ.get('HKA_QUOTA', 100_000_000))   # 100 MB per akun
 DATA = os.environ.get('HKA_DATA', os.path.join(HERE, 'hka_data'))
 TOKEN_TTL = 30 * 86400
 HOME = '/home/user/'
@@ -87,6 +87,42 @@ def _init():
     cur.execute('CREATE UNIQUE INDEX IF NOT EXISTS hka_users_username ON hka_users(username)')
     c.commit()
     c.close()
+    _merge_dupes()
+
+
+def _merge_dupes():
+    # satu email = satu akun. Akun dobel digabung ke yang tertua; berkas yang path-nya sama dipertahankan dari akun tertua.
+    c = _connect()
+    cur = c.cursor()
+    ph = '%s' if PG else '?'
+    try:
+        cur.execute("SELECT lower(email) AS e FROM hka_users WHERE email IS NOT NULL AND email<>'' GROUP BY lower(email) HAVING COUNT(*)>1")
+        for (em,) in [tuple(r) if not isinstance(r, dict) else (r['e'],) for r in cur.fetchall()]:
+            cur.execute('SELECT id, pw_hash, pw_salt, ai_set, ai_ts FROM hka_users WHERE lower(email)=' + ph + ' ORDER BY id', (em,))
+            rows = cur.fetchall()
+            rows = [tuple(r.values()) if isinstance(r, dict) else tuple(r) for r in rows]
+            keep, others = rows[0], rows[1:]
+            for o in others:
+                oid, kid = o[0], keep[0]
+                for t in ('hka_files', 'hka_blobs', 'hka_dirs'):
+                    cur.execute('UPDATE ' + t + ' SET uid=' + ph + ' WHERE uid=' + ph + ' AND path NOT IN (SELECT path FROM ' + t + ' WHERE uid=' + ph + ')', (kid, oid, kid))
+                    cur.execute('DELETE FROM ' + t + ' WHERE uid=' + ph, (oid,))
+                if not keep[1] and o[1]:
+                    cur.execute('UPDATE hka_users SET pw_hash=' + ph + ', pw_salt=' + ph + ' WHERE id=' + ph, (o[1], o[2], kid))
+                if not keep[3] and o[3]:
+                    cur.execute('UPDATE hka_users SET ai_set=' + ph + ', ai_ts=' + ph + ' WHERE id=' + ph, (o[3], o[4], kid))
+                cur.execute('DELETE FROM hka_users WHERE id=' + ph, (oid,))
+                src, dst = os.path.join(DATA, str(oid)), os.path.join(DATA, str(kid))
+                if os.path.isdir(src):
+                    os.makedirs(dst, exist_ok=True)
+                    for fn in os.listdir(src):
+                        if not os.path.exists(os.path.join(dst, fn)):
+                            shutil.move(os.path.join(src, fn), os.path.join(dst, fn))
+            c.commit()
+    except Exception:
+        c.rollback()
+    finally:
+        c.close()
 
 
 INIT_ERR = ''
@@ -319,6 +355,11 @@ def google():
         photo = ''
     gid = gu['localId']
     existed = q('SELECT 1 FROM hka_users WHERE gid=?', (gid,)).fetchone()
+    if not existed and email:
+        old = q('SELECT id FROM hka_users WHERE lower(email)=? ORDER BY id LIMIT 1', (email,)).fetchone()
+        if old:
+            q('UPDATE hka_users SET gid=? WHERE id=?', (gid, old['id']))
+            existed = old
     q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,photo=excluded.photo',
       (gid, email, name, photo, int(time.time())))
     u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()

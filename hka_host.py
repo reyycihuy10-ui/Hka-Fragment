@@ -36,8 +36,8 @@ def _i(k, d):
         return d
 
 
-LIM = {'mem': _i('HKA_HOST_MEM_MB', 256), 'cpu': _i('HKA_HOST_CPU_PCT', 80), 'procs': _i('HKA_HOST_PROCS', 32),
-       'disk': _i('HKA_HOST_DISK_MB', 500), 'apps': _i('HKA_HOST_APPS', 5), 'log': _i('HKA_HOST_LOG_KB', 1024)}
+LIM = {'mem': _i('HKA_HOST_MEM_MB', 96), 'cpu': _i('HKA_HOST_CPU_PCT', 80), 'procs': _i('HKA_HOST_PROCS', 32),
+       'disk': _i('HKA_HOST_DISK_MB', 100), 'apps': _i('HKA_HOST_APPS', 2), 'log': _i('HKA_HOST_LOG_KB', 1024)}
 MB = 1024 * 1024
 CLK = os.sysconf('SC_CLK_TCK') if hasattr(os, 'sysconf') else 100
 PAGE = os.sysconf('SC_PAGE_SIZE') if hasattr(os, 'sysconf') else 4096
