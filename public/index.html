@@ -298,8 +298,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #bv{position:fixed;inset:0;z-index:70;background:#0c0c0e;display:flex;flex-direction:column;color:#fff}#bv[hidden]{display:none}.bh{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#17181b}.bh b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bh span{color:#9aa0a6;font-size:12px}.bh .ib{color:#fff}
 #bvB{flex:1;min-height:0;display:grid;place-items:center;overflow:auto}#bvB img,#bvB video{max-width:100%;max-height:100%;object-fit:contain}#bvB iframe{width:100%;height:100%;border:0;background:#fff}.bz{width:min(640px,100%);max-height:100%;overflow:auto;padding:16px;align-self:start}.zl{margin-top:8px;font:12px/1.7 var(--mono)}.zl div{display:flex;gap:12px;justify-content:space-between;border-bottom:1px solid #2a2b2f}.zl em{font-style:normal;color:#9aa0a6}
 #um{position:fixed;z-index:80;width:200px;background:var(--card);border:1px solid var(--hs);border-radius:14px;padding:6px;box-shadow:0 18px 40px -12px var(--sh)}#um[hidden]{display:none}#um button{display:block;width:100%;text-align:left;padding:11px 12px;border:0;background:none;border-radius:9px;font-size:13.5px}#um button:hover{background:var(--tray)}
-[data-view=terminal] #vTerm{display:flex;overflow:hidden}#vTerm #term{position:static;height:100%;width:100%;transform:none;visibility:visible;display:flex;border:0}#tk{display:flex;gap:6px;padding:6px 8px;background:#242427;overflow-x:auto;border-top:1px solid #333}#tk button{flex:none;min-width:40px;height:34px;padding:0 10px;border:1px solid #3a3a40;border-radius:8px;background:#2d2d32;color:#ddd;font:600 12.5px var(--mono)}@media(pointer:fine){#tk{display:none}}
-#vTerm #tw{font-size:calc(var(--tfs,11px) + 2px)}
+#tk{display:flex;gap:6px;padding:6px 8px;background:#242427;overflow-x:auto;border-top:1px solid #333}#tk button{flex:none;min-width:40px;height:34px;padding:0 10px;border:1px solid #3a3a40;border-radius:8px;background:#2d2d32;color:#ddd;font:600 12.5px var(--mono)}@media(pointer:fine){#tk{display:none}}
 html[data-dev=phone]{--hit:46px}
 @media(min-width:768px) and (pointer:coarse){#nv{width:auto}#nv button{font-size:13px;height:68px}#nv .i{width:22px;height:22px}#hd{min-height:60px}}
 .brand .lg{display:none}.brand .nm{height:40px;width:96px}@media(max-width:767px){.brand .nm{width:88px;height:38px}#hd{padding-left:12px}}
@@ -585,6 +584,12 @@ html[data-dev=phone]{--hit:46px}
 .hmh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--hl)}
 .hmb{overflow:auto;padding:12px 14px;min-height:80px}.hmf{display:flex;gap:8px;justify-content:flex-end;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--hl)}
 .hfe{width:100%;height:55vh;resize:none;background:var(--bg);color:var(--t1);border:1px solid var(--hl);border-radius:12px;padding:10px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto}
+
+html #toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);bottom:auto;z-index:300;max-width:min(92vw,400px);width:max-content;padding:8px 14px;border-radius:14px;font-size:12.5px;line-height:1.35;text-align:center;transform:translate(-50%,-10px);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+html #toast.on{transform:translate(-50%,0)}
+#ai .aie a,#ai .aib a{color:#ff8a93;text-decoration:underline;text-underline-offset:2px}
+.hic.op{background:var(--tray);color:var(--t2)}
+.hmu{font-style:normal;font-size:10px;color:var(--pr);border:1px solid rgba(239,68,85,.5);border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -596,12 +601,12 @@ html[data-dev=phone]{--hit:46px}
 <button class="ib ed-only" id="bRun" aria-label="Jalankan berkas"><svg class="i"><use href="#pl"/></svg></button>
 <button id="acc"></button>
 <button class='ib ed-only' id='bSave' aria-label='Simpan berkas'><svg class='i'><use href='#sv'/></svg></button><button class='ib ed-only' id='bFind' aria-label='Cari di berkas ini'><svg class='i'><use href='#sr'/></svg></button><button class='ib' id='bMo' aria-label='Menu lainnya' aria-haspopup='menu' aria-expanded='false'><svg class='i'><use href='#ic-mo'/></svg></button></header>
-<div id='mm' role='menu' hidden><button role='menuitem' data-m='ai'><svg class='i'><use href='#p'/></svg>Asisten AI</button><button role='menuitem' data-m='nf'><svg class='i'><use href='#p'/></svg>Berkas baru</button><button role='menuitem' data-m='fs'><svg class='i'><use href='#ic-fs'/></svg>Layar penuh</button><button role='menuitem' data-m='fd'><svg class='i'><use href='#sr'/></svg>Cari di berkas ini</button><button role='menuitem' data-m='gl'><svg class='i'><use href='#ic-ln'/></svg>Pergi ke baris</button><button role='menuitem' data-m='lt'><svg class='i'><use href='#ic-ck'/></svg>Periksa kode</button><button role='menuitem' data-m='sr'><svg class='i'><use href='#sr'/></svg>Cari di semua berkas</button><button role='menuitem' data-m='tm'><svg class='i'><use href='#ic-trm'/></svg>Terminal</button><button role='menuitem' data-m='ex'><svg class='i'><use href='#dl'/></svg>Simpan dan ekspor</button></div>
+<div id='mm' role='menu' hidden><button role='menuitem' data-m='ai'><svg class='i'><use href='#p'/></svg>Asisten AI</button><button role='menuitem' data-m='rn'><svg class='i'><use href='#code'/></svg>Ganti nama berkas</button><button role='menuitem' data-m='nf'><svg class='i'><use href='#p'/></svg>Berkas baru</button><button role='menuitem' data-m='fs'><svg class='i'><use href='#ic-fs'/></svg>Layar penuh</button><button role='menuitem' data-m='fd'><svg class='i'><use href='#sr'/></svg>Cari di berkas ini</button><button role='menuitem' data-m='gl'><svg class='i'><use href='#ic-ln'/></svg>Pergi ke baris</button><button role='menuitem' data-m='lt'><svg class='i'><use href='#ic-ck'/></svg>Periksa kode</button><button role='menuitem' data-m='sr'><svg class='i'><use href='#sr'/></svg>Cari di semua berkas</button><button role='menuitem' data-m='tm'><svg class='i'><use href='#ic-trm'/></svg>Terminal</button><button role='menuitem' data-m='ex'><svg class='i'><use href='#dl'/></svg>Simpan dan ekspor</button></div>
 <nav id="nv" aria-label="Navigasi utama">
 <i class="rc"></i>
 <button data-v="home"><span class="tl"><svg class="i"><use href="#home"/></svg></span>Beranda</button>
 <button data-v="editor"><span class="tl"><svg class="i"><use href="#code"/></svg></span>Editor</button><button data-v='search'><span class='tl'><svg class='i'><use href='#sr'/></svg></span>Cari</button>
-<button data-v="terminal"><span class="tl"><svg class="i"><use href="#ic-trm"/></svg></span>Terminal</button>
+<button data-t="tm"><span class="tl"><svg class="i"><use href="#ic-trm"/></svg></span>Terminal</button>
 <button data-v="settings"><span class="tl"><svg class="i"><use href="#sl"/></svg></span>Pengaturan</button>
 </nav>
 <main id="mn">
@@ -1096,7 +1101,7 @@ async function aiPull(n){const H=window.HKA;if(!H||!H.tok||!H.api)return;if(!H.t
 try{const j=await H.api('GET','/ai-settings');if(j&&j.data&&(j.ts||0)>(AI.ts||0)){Object.assign(AI,j.data,{ts:j.ts});try{localStorage.setItem('hka_ai',JSON.stringify(AI))}catch(e){}try{if(!$('#ai').hidden){aiHead();aiR()}if(!$('#aiSet').hidden)aiSetR()}catch(e){}}else if(!j||!j.data||(AI.ts||0)>(j.ts||0))aiPush()}catch(e){}}
 setTimeout(()=>aiPull(0),1500);
 /* ===== HKA Host: terminal server & background hosting ===== */
-const hh={tab:'ov',cwd:'',out:[],hist:[],hi:0,fp:'',fl:null,caps:null,ps:null,tm:0,lt:0,ack:false,en:''};
+const hh={tab:'ov',cwd:'workspace',out:[],hist:[],hi:0,fp:'workspace',fl:null,caps:null,ps:null,tm:0,lt:0,ack:false,en:'',snap:{},auto:(()=>{try{return localStorage.getItem('hka_hh_auto')!=='0'}catch(e){return true}})()};
 const hhA=(m,u,b)=>(window.HKA&&window.HKA.api)?window.HKA.api(m,u,b):Promise.reject(Error('Belum siap'));
 const hhF=n=>{n=+n||0;const u=['B','KB','MB','GB'];let i=0;while(n>=1024&&i<3){n/=1024;i++}return(i?n.toFixed(1):Math.round(n))+u[i]};
 const hhD=s=>{s=+s||0;return s>=86400?Math.floor(s/86400)+'hr '+Math.floor(s%86400/3600)+'j':s>=3600?Math.floor(s/3600)+'j '+Math.floor(s%3600/60)+'m':Math.floor(s/60)+'m '+(s%60)+'d'};
@@ -1104,18 +1109,31 @@ const hhBar=(a,b)=>'<div class="hbar"><i style="width:'+(b>0?Math.min(100,a/b*10
 const hhEr=x=>toast(!x||!x.message||x.message==='no'?'Server Host tidak merespons. Deploy hka_server.py dan hka_host.py terbaru.':x.message);
 const hhPr=()=>'~'+(hh.cwd?'/'+hh.cwd:'')+' $';
 const hhQ=s=>/[\s"']/.test(s)?'"'+s.replace(/"/g,'')+'"':s;
+const hhH=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return s.length+':'+h};
+async function hhSyncUp(force){
+ flush();const ch={},dl=[];let n=0;
+ for(const p of Object.keys(F)){if(!p.startsWith(HOME+'/')||typeof F[p]!=='string'||F[p].length>2e6)continue;const r=rel(p),k=hhH(F[p]);if(force||hh.snap[r]!==k){ch[r]=F[p];n++}}
+ for(const r in hh.snap)if(!((HOME+'/'+r) in F))dl.push(r);
+ if(!n&&!dl.length)return 0;
+ await hhA('POST','/host/sync',{root:'workspace',files:ch,delete:dl});
+ for(const r in ch)hh.snap[r]=hhH(ch[r]);for(const r of dl)delete hh.snap[r];return n}
+async function hhPull(){
+ flush();const r=await hhA('GET','/host/pull?path=workspace');let n=0;
+ for(const rp in r.files){const p=HOME+'/'+rp,c=r.files[rp];if(F[p]!==c){F[p]=c;mk(p);n++}hh.snap[rp]=hhH(c)}
+ if(!r.skipped)for(const rp of Object.keys(hh.snap))if(!(rp in r.files)){const p=HOME+'/'+rp;if(p in F){delete F[p];n++}delete hh.snap[rp]}
+ if(n){post();try{view()}catch(e){}}return n}
 function hhOpen(){
  if(!window.HKA||!window.HKA.tok||!window.HKA.tok()){toast('Masuk ke akun Hka dulu');return}
  let o=$('#hh');
  if(!o){o=document.createElement('div');o.id='hh';
-  o.innerHTML='<div class="hht"><button class="hb" data-h="close" aria-label="Kembali">&larr;</button><b>HKA Host</b><span class="hpill" id="hhSt">&hellip;</span><button class="hb dg" data-h="panic">Stop darurat</button></div><div class="hhtabs"><button data-t="ov">Ringkas</button><button data-t="tm">Terminal</button><button data-t="pg">Program</button><button data-t="fl">File</button><button data-t="au">Audit</button></div><div class="hhb" id="hhB"></div><div class="hmod" id="hhM" hidden></div>';
+  o.innerHTML='<div class="hht"><button class="hb" data-h="close" aria-label="Kembali">&larr;</button><b>HKA Host</b><span class="hpill" id="hhSt">&hellip;</span><button class="hb dg" data-h="panic">Stop darurat</button></div><div class="hhtabs"><button data-t="ov">Ringkas</button><button data-t="tm">Terminal</button><button data-t="pg">Program</button><button data-t="fl">File</button><button data-t="au">Audit</button></div><div class="hhb" id="hhB"></div><input type="file" id="hhZi" hidden><div class="hmod" id="hhM" hidden></div>';
   document.body.appendChild(o);hhBind(o)}
  o.hidden=false;hh.tab='ov';hhTabs();hhR();hhCaps();
  clearInterval(hh.tm);hh.tm=setInterval(()=>{if(!o.hidden&&(hh.tab==='ov'||hh.tab==='pg'))hhPs()},3000)}
 function hhClose(){const o=$('#hh');if(o)o.hidden=true;clearInterval(hh.tm);clearInterval(hh.lt)}
 function hhTabs(){document.querySelectorAll('#hh .hhtabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===hh.tab))}
-async function hhCaps(){
- try{hh.caps=await hhA('GET','/host/caps')}catch(x){const m=(x&&x.message)||'';hh.caps={admin:false,reason:(m==='no'||/404/.test(m))?'Server belum mendukung fitur Host. Taruh hka_host.py di samping hka_server.py lalu deploy ulang.':m}}
+async function hhCaps(fresh){
+ try{hh.caps=await hhA('GET','/host/caps'+(fresh?'?fresh=1':''))}catch(x){const m=(x&&x.message)||'';hh.caps={admin:false,reason:(m==='no'||/404/.test(m))?'Server belum mendukung fitur Host. Taruh hka_host.py di samping hka_server.py lalu deploy ulang.':m}}
  hhSt();if(hh.caps&&hh.caps.enabled)hhPs();else hhR()}
 function hhSt(){const p=$('#hhSt'),c=hh.caps;if(!p)return;let t='…',k='';if(c){if(!c.admin){t='Dikunci';k='off'}else if(c.halted){t='Darurat';k='off'}else if(c.enabled){t='Aktif';k='on'}else t='Nonaktif'}p.textContent=t;p.className='hpill '+k}
 async function hhPs(){if(!(hh.caps&&hh.caps.enabled))return;try{hh.ps=await hhA('GET','/host/ps')}catch(x){}if(hh.tab==='pg')hhPgL();else if(hh.tab==='ov')hhR()}
@@ -1130,7 +1148,7 @@ function hhOv(){
  const c=hh.caps;if(!c)return'<p class="hhm">Memuat…</p>';
  if(!c.admin)return'<div class="hcard"><b>Fitur terkunci</b><p class="hhm">'+E(c.reason||'')+'</p></div>';
  const cp=c.caps;
- let h='<div class="hcard"><b>Cek kompatibilitas server</b>'+cp.items.map(x=>'<div class="hrow"><i class="hic '+(x.ok===true?'ok':x.ok===false?'no':'q')+'">'+(x.ok===true?'✓':x.ok===false?'✕':'?')+'</i><span>'+E(x.label)+'<small>'+E(x.detail||'')+'</small></span></div>').join('')+'<p class="hhm"><b>24/7:</b> '+E(cp.message)+'</p></div>';
+ let h='<div class="hcard"><b>Cek kompatibilitas server</b>'+cp.items.map(x=>'<div class="hrow"><i class="hic '+(x.ok===true?'ok':x.ok===false?(x.must?'no':'op'):'q')+'">'+(x.ok===true?'✓':x.ok===false?(x.must?'✕':'–'):'?')+'</i><span>'+E(x.label)+(x.must?'<em class="hmu">wajib</em>':'')+'<small>'+E(x.detail||'')+'</small></span></div>').join('')+'<p class="hhm">✓ siap · ? belum bisa dibuktikan · – tidak tersedia, tapi opsional · ✕ gagal dan wajib (menghalangi aktivasi)</p><p class="hhm"><b>24/7:</b> '+E(cp.message)+'</p></div>';
  if(!c.enabled||c.halted){
   if(cp.iso!=='bwrap')h+='<label class="hack"><input type="checkbox" id="hhAck"'+(hh.ack?' checked':'')+'><span>Saya paham: tanpa isolasi bwrap, program berjalan sebagai user OS yang sama dengan server. Hanya jalankan kode yang saya percaya.</span></label>';
   h+='<div class="hbtns"><button class="hb" data-h="recheck">Cek ulang</button><button class="hb pr" data-h="enable"'+(cp.blockers.length?' disabled':'')+'>Aktifkan hosting</button></div>'}
@@ -1141,17 +1159,19 @@ function hhOv(){
   else h+='<p class="hhm">Memuat resource…</p>';
   h+='<div class="hbtns"><button class="hb" data-h="recheck">Cek ulang</button><button class="hb dg" data-h="disable">Matikan hosting</button></div>'}
  return h}
-function hhTm(){return'<div class="hto" id="hhO">'+(hh.out.join('')||'<div class="hl"><pre class="hp">HKA Host. Ketik help atau host caps.</pre></div>')+'</div><div class="htl"><span id="hhP"></span><input id="hhI" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Perintah host"></div>'}
+function hhTm(){return'<div class="hto" id="hhO">'+(hh.out.join('')||'<div class="hl"><pre class="hp">HKA Host. Berkas editor tersinkron ke ~/workspace. Ketik help atau host caps.</pre></div>')+'</div><div class="htl"><span id="hhP"></span><input id="hhI" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Perintah host"></div>'}
 async function hhRun(line){
  hh.out.push('<div class="hl c">'+E(hhPr()+' '+line)+'</div>');
  if(line.trim()){hh.hist.push(line);if(hh.hist.length>100)hh.hist.shift()}hh.hi=hh.hist.length;
+ if(hh.auto){try{await hhSyncUp()}catch(x){}}
  try{const r=await hhA('POST','/host/exec',{line,cwd:hh.cwd});hh.cwd=r.cwd||'';if(r.clear)hh.out=[];else if(r.out)hh.out.push('<pre class="hp">'+E(r.out)+'</pre>')}
  catch(x){hh.out.push('<pre class="hp er">'+E(!x.message||x.message==='no'?'Server tidak merespons':x.message)+'</pre>')}
+ if(hh.auto&&/^\s*(touch|echo|mkdir|rm|mv|cp|zip|unzip|python3?|node|pip|npm|host\s+(start|restart))\b/.test(line)){try{const n=await hhPull();if(n)toast(n+' berkas diperbarui di editor')}catch(x){}}
  if(hh.out.length>300)hh.out=hh.out.slice(-300);
  if(/^\s*host\s+(enable|disable|panic)/.test(line))hhCaps();
  if(hh.tab==='tm')hhR()}
 function hhPg(){
- return'<div class="hcard"><b>Program baru</b><input class="hin" id="hhNf" placeholder="Path file, mis. bots/bot.py atau server.js" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:8px"><input class="hin" id="hhNn" placeholder="Nama (opsional)" autocapitalize="off" autocorrect="off" spellcheck="false"><label class="htg"><input type="checkbox" id="hhNa"> Auto-start setelah server restart</label><div class="hbtns"><button class="hb pr" data-h="new">Jalankan di background</button></div></div><div id="hhL"></div>'}
+ return'<div class="hcard"><b>Program baru</b><input class="hin" id="hhNf" placeholder="Path di workspace, mis. bot.py atau bots/bot.py" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:8px"><input class="hin" id="hhNn" placeholder="Nama (opsional)" autocapitalize="off" autocorrect="off" spellcheck="false"><label class="htg"><input type="checkbox" id="hhNa"> Auto-start setelah server restart</label><div class="hbtns"><button class="hb pr" data-h="new">Jalankan di background</button></div></div><div id="hhL"></div>'}
 function hhPgL(){
  const el=$('#hhL');if(!el)return;
  if(!(hh.caps&&hh.caps.enabled)){el.innerHTML='<p class="hhm">Aktifkan hosting di tab Ringkas dulu.</p>';return}
@@ -1165,6 +1185,7 @@ function hhPgL(){
 async function hhApp(o,n){
  if(o==='kill'&&!confirm('Matikan paksa '+n+'?'))return;
  if(o==='rm'&&!confirm('Hapus pendaftaran '+n+'? File program tidak dihapus.'))return;
+ if(hh.auto){try{await hhSyncUp()}catch(x){}}
  try{const r=await hhA('POST','/host/exec',{line:'host '+o+' '+n,cwd:''});toast((r.out||'').split('\n')[0]||'Selesai')}catch(x){hhEr(x)}
  hhPs()}
 function hhM(t,body,foot){const m=$('#hhM');m.innerHTML='<div class="hmc"><div class="hmh"><b>'+E(t)+'</b><button class="hb" data-h="mx">Tutup</button></div><div class="hmb">'+body+'</div>'+(foot?'<div class="hmf">'+foot+'</div>':'')+'</div>';m.hidden=false}
@@ -1187,7 +1208,7 @@ function hhFl(){
  const b=$('#hhB');if(!(hh.caps&&hh.caps.enabled)){b.innerHTML='<p class="hhm">Aktifkan hosting di tab Ringkas dulu.</p>';return}
  const r=hh.fl;if(!r){b.innerHTML='<p class="hhm">Memuat…</p>';hhFs();return}
  const j=n=>hh.fp?hh.fp+'/'+n:n;
- b.innerHTML='<div class="hbtns" style="margin:0 0 8px"><button class="hb" data-h="fup"'+(hh.fp?'':' disabled')+'>&uarr; Naik</button><button class="hb" data-h="fnew">+ File</button><button class="hb" data-h="fdir">+ Folder</button><button class="hb pr" data-h="ffrom">Dari editor</button><button class="hb" data-h="fre">Muat ulang</button></div><small class="hhm">~/'+E(hh.fp)+'</small>'
+ b.innerHTML='<div class="hbtns" style="margin:0 0 8px"><button class="hb" data-h="fup"'+(hh.fp?'':' disabled')+'>&uarr; Naik</button><button class="hb" data-h="fnew">+ File</button><button class="hb" data-h="fdir">+ Folder</button><button class="hb" data-h="fre">Muat ulang</button></div><div class="hbtns" style="margin:0 0 8px"><button class="hb pr" data-h="fsync">Sinkron ke host</button><button class="hb" data-h="fpull">Ambil ke editor</button><button class="hb" data-h="fzu">Unggah ZIP</button><button class="hb" data-h="fzd">Unduh ZIP</button></div><label class="htg" style="margin:0 0 6px"><input type="checkbox" id="hhAuto"'+(hh.auto?' checked':'')+'> Sinkron otomatis editor ⇄ ~/workspace</label><small class="hhm">~/'+E(hh.fp)+'</small>'
  +(r.err?'<p class="hhm">'+E(r.err)+'</p>':'')
  +(r.items.length?r.items.map(x=>'<div class="hfl"><button class="n" data-h="fo" data-d="'+(x.d?1:0)+'" data-n="'+E(x.n)+'">'+(x.d?'📁 ':'📄 ')+E(x.n)+(x.d?'/':'')+'</button><small>'+(x.d?'':hhF(x.s))+'</small><button class="hb dg" data-h="fdel" data-n="'+E(x.n)+'">Hapus</button></div>').join(''):'<p class="hhm">Folder kosong.</p>')}
 async function hhOpenF(p){
@@ -1205,12 +1226,12 @@ function hhBind(o){
   try{
    if(h==='close')hhClose();
    else if(h==='mx')hhMx();
-   else if(h==='recheck')hhCaps();
-   else if(h==='enable'){const c=hh.caps&&hh.caps.caps;if(c&&c.iso!=='bwrap'&&!hh.ack){toast('Centang persetujuan risiko dulu');return}const r=await hhA('POST','/host/enable',{ack:hh.ack});toast((r.message||'Aktif').slice(0,120));hhCaps()}
+   else if(h==='recheck')hhCaps(true);
+   else if(h==='enable'){const c=hh.caps&&hh.caps.caps;if(c&&c.iso!=='bwrap'&&!hh.ack){toast('Centang persetujuan risiko dulu');return}const r=await hhA('POST','/host/enable',{ack:hh.ack});toast((r.message||'Aktif').slice(0,120));if(hh.caps){hh.caps.enabled=true;hh.caps.halted=false;hhSt();hhR()}hhCaps(true)}
    else if(h==='disable'){if(!confirm('Matikan hosting dan hentikan semua program? File tetap tersimpan.'))return;const r=await hhA('POST','/host/disable',{});toast(r.message);hhCaps()}
    else if(h==='panic'){if(!confirm('Hentikan SEMUA program sekarang dan matikan auto-restart?'))return;const r=await hhA('POST','/host/panic',{});toast(r.message.slice(0,100));hhCaps()}
    else if(h==='new'){const f=$('#hhNf').value.trim(),n=$('#hhNn').value.trim();if(!f){toast('Isi path file');return}
-    const r=await hhA('POST','/host/exec',{line:'host start '+hhQ(f)+(n?' --name '+hhQ(n):'')+($('#hhNa').checked?' --autostart':''),cwd:''});toast((r.out||'').split('\n')[0]||'Selesai');hhPs()}
+    if(hh.auto){try{await hhSyncUp()}catch(x){}}const r=await hhA('POST','/host/exec',{line:'host start '+hhQ(f)+(n?' --name '+hhQ(n):'')+($('#hhNa').checked?' --autostart':''),cwd:'workspace'});toast((r.out||'').split('\n')[0]||'Selesai');hhPs()}
    else if(h==='app')hhApp(d.o,d.n);
    else if(h==='log')hhLog(d.n);
    else if(h==='env')hhEnv(d.n);
@@ -1225,10 +1246,19 @@ function hhBind(o){
    else if(h==='fsave'){await hhA('PUT','/host/file',{path:d.p,content:$('#hhFe').value});toast('Tersimpan');hhMx();hh.fl=null;if(hh.tab==='fl')hhFl()}
    else if(h==='ffrom'){const ks=Object.keys(F).filter(k=>typeof F[k]==='string').slice(0,80);if(!ks.length){toast('Tidak ada berkas di editor');return}
     hhM('Kirim dari editor ke ~/'+hh.fp,ks.map(k=>'<div class="hfl"><button class="n" data-h="fsend" data-p="'+E(k)+'">📄 '+E(k)+'</button></div>').join(''),'')}
+   else if(h==='fsync'){const n=await hhSyncUp(true);toast(n+' berkas dikirim ke ~/workspace');hh.fl=null;hhFl()}
+   else if(h==='fpull'){const n=await hhPull();toast(n?n+' berkas diperbarui di editor':'Tidak ada perubahan')}
+   else if(h==='fzu')$('#hhZi').click();
+   else if(h==='fzd'){const r=await hhA('GET','/host/zip?path='+encodeURIComponent(hh.fp));const bn=atob(r.b64),u=new Uint8Array(bn.length);for(let i=0;i<bn.length;i++)u[i]=bn.charCodeAt(i);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:'application/zip'}));a.download=r.name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('ZIP diunduh: '+r.name)}
    else if(h==='fsend'){const c=F[d.p];if(typeof c!=='string')return;const n=d.p.split('/').pop();await hhA('PUT','/host/file',{path:hh.fp?hh.fp+'/'+n:n,content:c});toast('Terkirim: '+n);hhMx();hh.fl=null;hhFl()}
   }catch(x){hhEr(x)}});
  o.addEventListener('change',async e=>{
   const t=e.target;if(t.id==='hhAck'){hh.ack=t.checked;return}
+  if(t.id==='hhAuto'){hh.auto=t.checked;try{localStorage.setItem('hka_hh_auto',t.checked?'1':'0')}catch(x){}return}
+  if(t.id==='hhZi'){const f=t.files&&t.files[0];t.value='';if(!f)return;if(f.size>35e6){toast('Maksimal 35MB');return}
+   try{const u=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));
+    const r=await hhA('POST','/host/upload',{path:hh.fp,name:f.name,b64:btoa(s),extract:/\.zip$/i.test(f.name)});toast(r.message||'Terunggah');
+    if(hh.auto&&(hh.fp==='workspace'||hh.fp.startsWith('workspace/')))await hhPull();hh.fl=null;hhFl()}catch(x){hhEr(x)}return}
   if(t.dataset&&t.dataset.h==='tg'){try{const r=await hhA('POST','/host/exec',{line:'host set '+t.dataset.n+' '+t.dataset.k+' '+(t.checked?'on':'off'),cwd:''});toast(r.out||'Tersimpan')}catch(x){hhEr(x)}hhPs()}});
  o.addEventListener('keydown',e=>{
   if(e.target.id!=='hhI')return;const i=e.target;
@@ -1424,7 +1454,7 @@ const mm=$('#mm');function mmo(o){mm.hidden=!o;$('#bMo').setAttribute('aria-expa
 $('#bMo').onclick=e=>{e.stopPropagation();mmo(mm.hidden)};
 document.addEventListener('click',e=>{if(!mm.hidden&&!mm.contains(e.target))mmo(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!mm.hidden)mmo(false)});
-mm.onclick=e=>{const b=e.target.closest('button');if(!b)return;mmo(false);const m=b.dataset.m;if(m==='ai')openAi();else if(m==='nf')openNew();else if(m==='fs'){setView('editor');zen(true)}else if(m==='sr')setView('search');else if(m==='fd')fbOpen();else if(m==='gl')fbOpen(':');else if(m==='lt')openLint();else if(m==='ex'){exr();pan(ex,1)}else if(m==='tm'){setView('editor');term(true)}};
+mm.onclick=e=>{const b=e.target.closest('button');if(!b)return;mmo(false);const m=b.dataset.m;if(m==='ai')openAi();else if(m==='nf')openNew();else if(m==='rn'){if(cur)openFa(cur);else toast('Buka berkas dulu')}else if(m==='fs'){setView('editor');zen(true)}else if(m==='sr')setView('search');else if(m==='fd')fbOpen();else if(m==='gl')fbOpen(':');else if(m==='lt')openLint();else if(m==='ex'){exr();pan(ex,1)}else if(m==='tm'){setView('editor');term(true)}};
 $('#tCl').onclick=()=>{out.innerHTML='';tin.focus()};$('#tMx').onclick=()=>{tm.classList.toggle('mx');tin.focus()};
 
 /* ---------- cari di berkas ini ---------- */
@@ -1621,11 +1651,9 @@ $('#upb').insertAdjacentHTML('beforebegin','<button class="ib" id="mkd" aria-lab
 $('#mkd').onclick=()=>{if(!need())return;const n=cl((prompt('Nama folder baru')||'').trim());if(!n)return;const p=HOME+'/'+n;D.add(p);mkd(p);OPN.add(p);rq('POST','/dir',{path:p}).catch(e=>toast(e.message));files()};
 /* ---- kuota ---- */
 function usage(){const u=used(),el=$('#sUse');if(!el)return;const lab=el.previousElementSibling;lab.firstChild.nodeValue=ACC()?'Penyimpanan akun':'Penyimpanan tamu';lab.querySelector('.cap').textContent=ACC()?'Batas 1.000.000 TB per akun':'Lokal di browser. Batas '+LIM.gN+' berkas, '+fmt(LIM.gTot);el.textContent=ACC()?fmt(u)+' dari 1.000.000 TB':fmt(Math.min(u,LIM.gTot))+' dari '+fmt(LIM.gTot)}
-const sv1=setView;setView=function(v){sv1(v);if(v==='settings')usage();if(v==='terminal')setTimeout(()=>tin.focus(),60)};
+const sv1=setView;setView=function(v){sv1(v);if(v==='settings')usage()};
 let gw=0;const sv2=save;save=function(){sv2();if(!ACC()){const n=Object.keys(F).length;if((n>LIM.gN||used()>LIM.gTot)&&Date.now()-gw>20000){gw=Date.now();toast('Batas tamu terlewati: berkas lebih tidak disimpan. Masuk untuk proyek penuh')}}};
 /* ---- terminal layar penuh ---- */
-const vt=document.createElement('section');vt.id='vTerm';vt.className='view';vt.appendChild(tm);$('#mn').appendChild(vt);
-term=function(o){o?setView('terminal'):APP.dataset.view==='terminal'&&setView('editor')};
 tm.insertAdjacentHTML('beforeend','<div id="tk"><button data-k="tab">Tab</button><button data-k="c">Ctrl+C</button><button data-k="up">↑</button><button data-k="dn">↓</button><button data-k="l">←</button><button data-k="r">→</button><button data-c="/">/</button><button data-c="-">-</button><button data-c="~">~</button><button data-c="|">|</button><button data-c=">">&gt;</button><button data-c=".">.</button></div>');
 $('#tk').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;tin.focus();if(b.dataset.c)tin.setRangeText(b.dataset.c,tin.selectionStart,tin.selectionEnd,'end');else if(k==='tab')tabc();else if(k==='c'){pe(tin.value+'^C');tin.value=''}else if(k==='up')hn(-1);else if(k==='dn')hn(1);else{const q=tin.selectionStart+(k==='l'?-1:1);tin.setSelectionRange(q,q)}};
 try{hist.push(...JSON.parse(localStorage.getItem('hka_hist')||'[]'));hi=hist.length}catch(e){}
@@ -1658,6 +1686,29 @@ const dest=di>=0?R(a[di+1]):cwd+'/'+base(s).replace(/\.[^.]+$/,'');let lp=-1;con
 zip(a){if(ACC()&&!a[0]){const l=document.createElement('a');l.href=HB().base()+'/zip?t='+enc(HB().tok());l.click();return pr('Mengunduh semua berkas akun sebagai ZIP…')}exportZip(a[0]?R(a[0]):null)},
 bigfile(a){const n=Math.min(+a[0]||1e5,ACC()?5e5:8e3),o=[];for(let i=1;i<=n;i++)o.push(i%5e3===0?i+' '+'x'.repeat(8000):`${new Date(1.7e12+i*1e3).toISOString()} INFO req=${i} path=/api/v1/items/${i%97} status=${i%13?200:500}`);const p=HOME+'/big.log';F[p]=o.join('\n');pr(`big.log: ${n} baris, ${fmt(F[p].length)}. Buka dengan: edit big.log`)}});
 C.sudo=C.pkg=C.apt;
+/* ---- terminal editor jalan di server (gabung editor) + presence ---- */
+const LOCAL_ONLY=new Set(['clear','open','edit','upload','history','bigfile']);
+const SRV={on:false,t:0,c:null};
+async function thOn(){
+if(!ACC())SRV.on=false;
+else{if(Date.now()-SRV.t>60000){try{SRV.c=await hhA('GET','/host/caps');SRV.t=Date.now()}catch(e){SRV.c=null}}
+SRV.on=!!(SRV.c&&SRV.c.admin&&SRV.c.enabled&&!SRV.c.halted)}
+const l=$('#term .th span').lastChild;if(l)l.nodeValue=SRV.on?'Terminal \u00b7 server':'Terminal';return SRV.on}
+const exLocal=exec;
+exec=async function(line){
+const c=(line.trim().match(/^\S+/)||[''])[0];
+if(!line.trim()||LOCAL_ONLY.has(c)||!(await thOn()))return exLocal(line);
+pe(line);hist.push(line);hi=hist.length;try{localStorage.setItem('hka_hist',JSON.stringify(hist.slice(-300)))}catch(e){}
+try{await hhSyncUp();const r=await hhA('POST','/host/exec',{line,cwd:hh.cwd});hh.cwd=r.cwd||'';
+const sub=hh.cwd.replace(/^workspace\/?/,'');cwd=sub?HOME+'/'+sub:HOME;
+if(r.clear)out.innerHTML='';else if(r.out)pr(r.out);
+if(/^\s*(touch|echo|mkdir|rm|mv|cp|zip|unzip|python3?|node|pip|npm|host\s+(start|restart))\b/.test(line)){const n=await hhPull();if(n)toast(n+' berkas diperbarui di editor')}
+if(/^\s*host\s+(enable|disable|panic)/.test(line)){SRV.t=0;thOn()}}
+catch(x){ER(!x.message||x.message==='no'?'Server tidak merespons':x.message)}
+tp.innerHTML=pmh();$('#tw').scrollTop=1e9};
+async function presence(){if(!(await thOn()))return;try{const r=await hhA('POST','/host/presence',{});if(r&&r.resumed&&r.resumed.length){toast('Program dilanjutkan: '+r.resumed.join(', '));try{hhPs()}catch(e){}}}catch(e){}}
+setInterval(presence,20000);addEventListener('pageshow',presence);presence();
+addEventListener('pagehide',e=>{if(e.persisted||!SRV.on)return;try{fetch(HB().base()+'/host/presence',{method:'POST',keepalive:true,headers:{Authorization:'Bearer '+HB().tok(),'Content-Type':'application/json'},body:'{"off":1}'})}catch(x){}});
 
 }
 </script>
