@@ -672,6 +672,23 @@ section#pf{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;o
 .aibr{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.aibr .f{flex:1;min-width:140px;height:36px;font-size:14px}
 .aipre{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--hl)}.aipre.on{color:var(--pt)}
 .aipre span{flex:1;min-width:0;display:grid}.aipre b{font:600 14px var(--ui);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aipre i{font:12px var(--ui);color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+html #toast{color:var(--t1)}
+.aiu{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.aiu.hold{filter:brightness(1.12);transition:filter .2s}
+#aiUM{position:fixed;z-index:260;width:min(280px,86vw);padding:8px;border-radius:24px;background:var(--glh);-webkit-backdrop-filter:var(--gb);backdrop-filter:var(--gb);border:1px solid var(--hs);box-shadow:var(--edge);color:var(--t1);animation:aiUMi .18s ease-out both}
+@keyframes aiUMi{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+#aiUM .aiumd{padding:10px 14px 6px;font:13.5px var(--ui);color:var(--t2)}
+#aiUM button{display:flex;align-items:center;gap:14px;width:100%;min-height:46px;padding:0 14px;border:0;border-radius:16px;background:none;color:inherit;font:600 15.5px var(--ui);text-align:left;cursor:pointer}
+#aiUM button:hover,#aiUM button:focus-visible{background:var(--hl);outline:0}
+#aiUM button:active{background:var(--hs)}
+#aiUM svg{width:20px;height:20px;flex:none}
+#aiSel{position:fixed;inset:0;z-index:270;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.5)}
+#aiSel .aiselc{width:min(560px,100%);max-height:70vh;display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:28px 28px 0 0;background:var(--glh);-webkit-backdrop-filter:var(--gb);backdrop-filter:var(--gb);border:1px solid var(--hs);box-shadow:var(--edge);color:var(--t1)}
+#aiSel .aiselt{overflow:auto;padding:4px 2px;font:15.5px/1.5 var(--ui);white-space:pre-wrap;word-break:break-word;-webkit-user-select:text;user-select:text}
+#aiSel .aiselb{display:flex;gap:10px;justify-content:flex-end}
+#aiSel button{min-height:42px;padding:0 18px;border-radius:999px;border:1px solid var(--hs);background:var(--tray);color:inherit;font:600 14px var(--ui);cursor:pointer}
+@media(prefers-reduced-motion:reduce){#aiUM{animation:none}}
 </style>
 </head>
 <body>
@@ -1388,8 +1405,9 @@ if(!(res.headers.get('content-type')||'').includes('event-stream')){const j=awai
 const rd=res.body.getReader(),dc=new TextDecoder();let buf='',fr='';
 for(;;){const r=await rd.read();if(r.done)break;buf+=dc.decode(r.value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+1);if(ln.slice(0,5)!=='data:')continue;const d=ln.slice(5).trim();if(d==='[DONE]')return fr;let j;try{j=JSON.parse(d)}catch(x){continue}
 if(j.error)throw Error(typeof j.error==='string'?j.error:(j.error.message||'Error dari provider'));
-if(e.f==='a'){if(j.type==='message_delta'&&j.delta&&j.delta.stop_reason==='max_tokens')fr='length';if(j.type==='content_block_delta'&&j.delta&&j.delta.type==='text_delta')tok(j.delta.text)}
-else{const c0=j.choices&&j.choices[0];if(c0&&c0.finish_reason==='length')fr='length';const d0=c0&&c0.delta;if(d0&&typeof d0.content==='string')tok(d0.content)}}}return fr}
+if(j.hka){aiSt=String(j.hka).slice(0,80);aiThSet();continue}
+if(e.f==='a'){if(j.type==='message_delta'&&j.delta&&j.delta.stop_reason==='max_tokens')fr='length';if(j.type==='content_block_delta'&&j.delta&&j.delta.type==='thinking_delta'&&typeof j.delta.thinking==='string')aiRsAdd(j.delta.thinking);if(j.type==='content_block_delta'&&j.delta&&j.delta.type==='text_delta')tok(j.delta.text)}
+else{const c0=j.choices&&j.choices[0];if(c0&&c0.finish_reason==='length')fr='length';const d0=c0&&c0.delta;if(d0){const rs=d0.reasoning_content||d0.reasoning||d0.reasoning_summary;if(typeof rs==='string'&&rs)aiRsAdd(rs)}if(d0&&typeof d0.content==='string')tok(d0.content)}}}return fr}
 /* render */
 const aiInl=s=>E(s).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
 function aiFence(t){const a=t.split(AFN),o=[];a.forEach((s,i)=>{if(i%2===0)return;const nl=s.indexOf('\n'),inf=nl<0?s:s.slice(0,nl),x=/(?:^|\s)(file|delete):\s*(\S+)/.exec(inf);o.push({i,inf,body:nl<0?'':s.slice(nl+1),closed:i<a.length-1,x})});return o}
@@ -1408,7 +1426,7 @@ function pvShim(t){const z='<script>(function(){function M(){var d={};return{get
 function aiPvH(c){const fs=aiFence(c).map(f=>({l:(f.inf.trim().split(/[\s:]/)[0]||'').toLowerCase(),b:f.body})),h=fs.find(x=>x.l==='html'),cs=fs.filter(x=>x.l==='css').map(x=>x.b).join('\n'),js=fs.filter(x=>x.l==='js'||x.l==='javascript').map(x=>x.b).join('\n');let t=h?h.b:'<!DOCTYPE html><html><head><meta charset="utf-8"></head><body></body></html>';if(cs)t=/<\/head>/i.test(t)?t.replace(/<\/head>/i,()=>'<style>'+cs+'</style></head>'):'<style>'+cs+'</style>'+t;if(js)t=/<\/body>/i.test(t)?t.replace(/<\/body>/i,()=>'<script>'+js+'<\/script></body>'):t+'<script>'+js+'<\/script>';return pvShim(t)}
 function aiAtH(m){let h='';if(m.im&&m.im.length)h+='<div class="aiims">'+m.im.map(x=>'<img src="'+x.u+'" alt="">').join('')+'</div>';else if(m.ni)h+='<div class="aifs"><span><i class="ico k-sv"></i>'+m.ni+' gambar</span></div>';if(m.tx&&m.tx.length)h+='<div class="aifs">'+m.tx.map(x=>'<span><i class="ico k-sv"></i>'+E(x.n)+'</span>').join('')+'</div>';return h}
 function aiActs(m,i){const b=(a,l,x,c)=>'<button class="'+(c||'')+'" data-ai="'+a+'" data-mi="'+i+'" aria-label="'+l+'">'+x+'</button>';return'<div class="aiacts">'+b('mc','Salin',SV.copy+'<i class="ico k-ok"></i>','ccopy')+b('lk','Suka','<i class="ico k-hrt"></i>',m.fb==='up'?'on':'')+b('dl','Tidak suka','<i class="ico k-bhr"></i>',m.fb==='down'?'on':'')+b('spk','Bacakan','<i class="ico k-snd"></i>')+b('sh','Bagikan',SV.share)+b('mr','Lainnya',SV.more)+(m.mo?'<span class="aimo">'+E(m.mo)+'</span>':'')+'</div>'}
-function aiOne(m,i){if(m.r==='user')return'<div class="aiu'+(m.fx?' fx':'')+'">'+aiAtH(m)+E(m.c||'')+'</div>';
+function aiOne(m,i){if(m.r==='user')return'<div class="aiu'+(m.fx?' fx':'')+'" data-umi="'+i+'">'+aiAtH(m)+E(m.c||'')+'</div>';
 if(m.r==='err')return'<div class="aie'+(m.w?' w':'')+'" role="alert">'+(m.w?'<b><i class="ico k-wr"></i> Berbayar / batas pemakaian</b>':'')+E(m.c)+(m.w?'<br>Penggunaan API berbayar dan menjadi tanggung jawabmu. Cek saldo, kuota, dan batas di dashboard provider, lalu coba lagi nanti atau ganti model.'+(AIP[m.p]&&AIP[m.p].dash?'<br><a href="https://'+AIP[m.p].dash+'" target="_blank" rel="noopener">Bayar kredit di '+AIP[m.p].dash+'</a>':'<br>Bayar kredit lewat situs resmi provider.'):'')+'</div>';
 return'<div class="aia2'+(m.fx?' fx':'')+(m.fa?' fa':'')+'"><div class="aib'+(m.live?' live':'')+'" data-i="'+i+'">'+(m.live&&!m.c?aiThink():aiBody(m,i))+'</div>'+(m.live||!m.c?'':aiActs(m,i))+'</div>'}
 function aiEmpty(){const p=AI.p,r=aiReady(p),nm=((typeof AUTH!=='undefined'&&AUTH&&AUTH.user&&AUTH.user.name)||'').trim().split(/\s+/)[0];return'<div class="aiem"><img class="ail big" src="'+aiIc(p)+'" alt="">'+(r?'<h3>Lagi mikirin apa'+(nm?', <b>'+E(nm)+'</b>':'')+'?</h3><p>Aku '+E(aiName(p))+'. Tanya apa saja, aku bisa membaca berkas dan gambar, lalu menulis kode.</p>'+aiCards():'<h3>Atur '+E(aiName(p))+' dulu</h3><p>Isi API key dan model milikmu sendiri. Key hanya disimpan di perangkat ini.</p><button class="aibtn pr" data-ai="set">Atur sekarang</button>')+'</div>'}
@@ -1436,8 +1454,38 @@ r.onend=()=>{aiRec=null;$('#aiMic').classList.remove('rec');aiHas()};
 try{r.start()}catch(x){aiRec=null;$('#aiMic').classList.remove('rec')}}
 function aiRegen(i){if(aiBusy)return toast('Tunggu jawaban selesai dulu');let u=i;while(u>=0&&AIC[u].r!=='user')u--;if(u<0)return;const um=AIC[u];AIC.splice(u);AT=[...(um.tx||[]).map(x=>({k:'txt',n:x.n,b:x.b})),...(um.im||[]).map(x=>({k:'img',n:x.n,mt:x.mt,b64:x.b64,u:x.u}))];$('#aiI').value=um.c||'';aiAtR();aiSend()}
 const aiCards=()=>'<div class="aicards">'+AQ.map((q,i)=>'<button class="aicard" style="animation-delay:'+(.22+i*.07).toFixed(2)+'s" data-ai="q" data-q="'+q[2]+'"><i class="t"><i class="ico '+q[1]+'"></i></i><span><b>'+q[0]+'</b><em>'+q[2]+'</em></span></button>').join('')+'</div>';
-const aiThink=()=>'<div class="aithink"><div class="aithr"><span class="aithd"><i></i><i></i><i></i></span><span class="aithk">'+TH[aiThI%TH.length]+'\u2026</span></div></div>';
-function aiThTick(){const e=$('#aiM .aithk');if(!e)return;e.classList.add('sw');setTimeout(()=>{aiThI++;e.textContent=TH[aiThI%TH.length]+'\u2026';const s=$('#aiM .aiths');if(s)s.textContent=THS[aiThI%THS.length];e.classList.remove('sw')},200)}
+const aiThink=()=>'<div class="aithink"><div class="aithr"><span class="aithd"><i></i><i></i><i></i></span><span class="aithk">'+E(aiLbl())+'</span></div></div>';
+function aiThTick(){const e=$('#aiM .aithk');if(!e)return;e.classList.add('sw');setTimeout(()=>{aiThI++;e.textContent=aiLbl();const s=$('#aiM .aiths');if(s)s.textContent=THS[aiThI%THS.length];e.classList.remove('sw')},200)}
+/* ===== tahan pesan: menu aksi ===== */
+let aiT0=0,aiSt='',aiRs='',aiRsRaw='',aiEd=null,aiEdTx='';
+const aiLbl=()=>{const s=Math.floor((Date.now()-aiT0)/1000);if(aiRs)return aiRs+(s>=8?' \u00b7 '+s+' dtk':'');if(aiSt)return aiSt;return TH[aiThI%TH.length]+'\u2026'+(s>=8?' \u00b7 '+s+' dtk':'')};
+const aiThSet=()=>{const e=$('#aiM .aithk');if(e)e.textContent=aiLbl()};
+function aiRsAdd(t){aiRsRaw=(aiRsRaw+t).slice(-600);const l=aiRsRaw.split('\n').map(x=>x.replace(/[*#`_]/g,'').trim()).filter(Boolean).pop()||'';aiRs=l.length>90?l.slice(0,90)+'\u2026':l;aiThSet()}
+(()=>{let tm=0,x0=0,y0=0,at=0;
+const menu=()=>document.getElementById('aiUM'),close=()=>{const m=menu();if(m)m.remove();document.querySelectorAll('#aiM .aiu.hold').forEach(x=>x.classList.remove('hold'))};
+const cp=(t,ok)=>(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(ok||'Disalin'),()=>toast('Gagal menyalin'));
+function sel(t){const o=document.createElement('div');o.id='aiSel';o.innerHTML='<div class="aiselc" role="dialog" aria-label="Pilih teks"><div class="aiselt"></div><div class="aiselb"><button type="button" data-k="all">Salin semua</button><button type="button" data-k="x">Tutup</button></div></div>';const b=o.querySelector('.aiselt');b.textContent=t;o.addEventListener('click',e=>{const k=e.target.closest('button');if(k&&k.dataset.k==='all'){cp(t)}if(!k&&e.target!==o)return;if(!k||k.dataset.k==='x')o.remove()});document.body.appendChild(o);try{const r=document.createRange();r.selectNodeContents(b);const s=getSelection();s.removeAllRanges();s.addRange(r)}catch(e){}}
+function open(b){if(menu()&&Date.now()-at<800)return;close();const mi=+b.dataset.umi,m=AIC[mi];if(!m||m.r!=='user')return;at=Date.now();b.classList.add('hold');try{navigator.vibrate&&navigator.vibrate(12)}catch(e){}
+const d=m.ts?new Date(m.ts).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+const I={sel:SVG('<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 10h8M8 14h5"/>',1.7),ed:SVG('<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',1.7)};
+const o=document.createElement('div');o.id='aiUM';o.setAttribute('role','menu');o.style.visibility='hidden';
+o.innerHTML=(d?'<div class="aiumd">'+E(d)+'</div>':'')+'<button type="button" role="menuitem" data-k="cp">'+SV.copy+'Salin</button><button type="button" role="menuitem" data-k="sel">'+I.sel+'Pilih teks</button><button type="button" role="menuitem" data-k="ed">'+I.ed+'Edit pesan</button><button type="button" role="menuitem" data-k="sh">'+SV.share+'Bagikan prompt</button>';
+o.addEventListener('click',e=>{const k=e.target.closest('button');if(!k||Date.now()-at<350)return;const t=m.c||'';close();
+if(k.dataset.k==='cp')cp(t);
+else if(k.dataset.k==='sel')sel(t);
+else if(k.dataset.k==='ed'){if(aiBusy)return toast('Tunggu jawaban selesai dulu');const el=$('#aiI');aiEd=mi;aiEdTx=t;el.value=t;el.dispatchEvent(new Event('input',{bubbles:true}));el.focus();toast('Edit lalu kirim. Balasan setelah pesan ini akan diganti.')}
+else if(k.dataset.k==='sh'){if(navigator.share)navigator.share({text:t}).catch(()=>{});else cp(t,'Disalin (bagikan tidak didukung)')}});
+document.body.appendChild(o);
+const r=b.getBoundingClientRect(),w=o.offsetWidth,h=o.offsetHeight,vw=innerWidth,vh=innerHeight;
+let l=Math.min(Math.max(12,r.right-w),vw-w-12),t=r.bottom+8;if(t+h>vh-12)t=Math.max(12,r.top-h-8);
+o.style.left=l+'px';o.style.top=t+'px';o.style.visibility='';}
+document.addEventListener('pointerdown',e=>{const t=e.target;if(!t.closest)return;if(!t.closest('#aiUM'))close();const b=t.closest('#aiM .aiu');clearTimeout(tm);if(!b)return;x0=e.clientX;y0=e.clientY;tm=setTimeout(()=>open(b),450)},true);
+document.addEventListener('pointermove',e=>{if(tm&&Math.hypot(e.clientX-x0,e.clientY-y0)>9){clearTimeout(tm);tm=0}},true);
+['pointerup','pointercancel','scroll'].forEach(n=>document.addEventListener(n,()=>{clearTimeout(tm);tm=0},true));
+document.addEventListener('contextmenu',e=>{const b=e.target.closest&&e.target.closest('#aiM .aiu');if(!b)return;e.preventDefault();clearTimeout(tm);open(b)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){close();const s=document.getElementById('aiSel');if(s)s.remove()}});
+window.addEventListener('scroll',close,true);
+})();
 function aiMemAdd(t){AI.mem=AI.mem||[];t=String(t).replace(/\s+/g,' ').trim().slice(0,200);if(!t||AI.mem.some(x=>x.toLowerCase()===t.toLowerCase()))return false;AI.mem.push(t);AI.mem=AI.mem.slice(-50);aiSv();return true}
 function aiMemScan(m){if(!m.c)return;let n=0;m.c=m.c.replace(/\[\[ingat:\s*([^\]]{1,200})\]\]/gi,(_,t)=>{if(!AI.memOff&&aiMemAdd(t))n++;return''}).trimEnd();if(n){toast('Memori disimpan');aiHead()}}
 function aiHs(){for(let n=AIH.length;n>=0;n--){try{localStorage.setItem('hka_aih',JSON.stringify(AIH));return}catch(e){AIH.pop()}}}
@@ -1451,8 +1499,8 @@ else{const me=AI.mem||[];$('#aiShT').textContent='Memori';L.innerHTML='<div clas
 let aiBusy=null;
 async function aiSend(){if(!AUTH.user){toast('Fitur AI khusus akun. Masuk dulu.');return}const el=$('#aiI'),t=el.value.trim();if((!t&&!AT.length)||aiBusy)return;const p=AI.p;if(!aiReady(p)){toast('Isi API key dan model dulu');return aiSet(1)}
 const imgs=AT.filter(a=>a.k==='img'),txs=AT.filter(a=>a.k==='txt');if(imgs.length&&AINV.test(aiModel(p)))return toast('Model ini nggak bisa baca gambar. Ganti model dulu');
-const um={r:'user',c:t,fx:1};if(txs.length)um.tx=txs.map(a=>({n:a.n,b:a.b}));if(imgs.length){um.ni=imgs.length;um.im=imgs.map(a=>({n:a.n,mt:a.mt,b64:a.b64,u:a.u}))}
-AT=[];aiAtR();aiThI=Math.floor(Math.random()*TH.length);clearInterval(aiThT);aiThT=setInterval(aiThTick,2000);AIC.push(um);const m={r:'assistant',c:'',p,mo:aiModel(p),live:1,fx:1};AIC.push(m);el.value='';el.style.height='auto';aiR();aiBot();aiBtn(1);
+const um={r:'user',c:t,fx:1,ts:Date.now()};if(txs.length)um.tx=txs.map(a=>({n:a.n,b:a.b}));if(imgs.length){um.ni=imgs.length;um.im=imgs.map(a=>({n:a.n,mt:a.mt,b64:a.b64,u:a.u}))}
+AT=[];aiAtR();aiThI=Math.floor(Math.random()*TH.length);clearInterval(aiThT);aiThT=setInterval(aiThTick,2000);aiT0=Date.now();aiSt='';aiRs='';aiRsRaw='';if(aiEd!==null){if(AIC[aiEd]&&AIC[aiEd].r==='user'&&AIC[aiEd].c===aiEdTx)AIC.length=aiEd;aiEd=null}AIC.push(um);const m={r:'assistant',c:'',p,mo:aiModel(p),live:1,fx:1};AIC.push(m);el.value='';el.style.height='auto';aiR();aiBot();aiBtn(1);
 const ac=new AbortController();aiBusy=ac;let raf=0;const up=()=>{raf=0;const b=$('#aiM .aib[data-i="'+AIC.indexOf(m)+'"]');if(b){const sv=[...b.querySelectorAll('.aicode pre')].map(q=>({t:q.scrollTop,l:q.scrollLeft,s:q.scrollHeight-q.scrollTop-q.clientHeight<30}));b.innerHTML=aiBody(m,AIC.indexOf(m));b.querySelectorAll('.aicode pre').forEach((q,k)=>{const o=sv[k];if(!o||o.s)q.scrollTop=q.scrollHeight;else{q.scrollTop=o.t;q.scrollLeft=o.l}});aiBot(1)}};
 aiBgOn();let er=await aiRun(p,m,ac.signal,s=>{m.c+=s;if(!raf)raf=requestAnimationFrame(up)});aiBgOff(!er);
 if(raf)cancelAnimationFrame(raf);delete m.live;aiBusy=null;clearInterval(aiThT);aiMemScan(m);m.fa=1;

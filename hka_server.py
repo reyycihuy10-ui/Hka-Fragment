@@ -25,13 +25,13 @@ Env (boleh di sugaapp.env):
 Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
-import ipaddress, socket, urllib.parse
+import ipaddress, socket, urllib.parse, threading, queue
 from flask import Blueprint, Flask, Response, g, jsonify, request, send_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get('HKA_DB', os.path.join(HERE, 'hka.db'))
 URL = os.environ.get('DATABASE_URL', '').strip()
-ORIGINS = [o.strip() for o in os.environ.get('HKA_ORIGIN', '*').split(',') if o.strip()]
+ORIGINS = [o.strip().rstrip('/').lower() for o in os.environ.get('HKA_ORIGIN', '*').split(',') if o.strip()]
 FB_KEY = os.environ.get('HKA_FB_API_KEY', '').strip()
 FB_PROJECT = os.environ.get('HKA_FB_PROJECT_ID', '').strip()
 MAX_FILE = 8 * 1024 * 1024          # berkas teks yang disimpan di database (lebih besar jadi blob di disk)
@@ -247,7 +247,7 @@ def _path_ok(p):
 @bp.after_app_request
 def cors(r):
     o = request.headers.get('Origin')
-    if o and ('*' in ORIGINS or o in ORIGINS):
+    if o and ('*' in ORIGINS or o.rstrip('/').lower() in ORIGINS):
         r.headers['Access-Control-Allow-Origin'] = o
         r.headers['Vary'] = 'Origin'
         r.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
@@ -279,6 +279,43 @@ def _pubhost(h):
         return True
     except Exception:
         return False
+
+
+KA = b': ka\n\n'
+_CONTENT = re.compile(rb'"content":\s*"[^"]')
+
+
+def _sse(o):
+    return ('data: ' + json.dumps(o, ensure_ascii=False) + '\n\n').encode()
+
+
+def _db_exec(sql, args):
+    c = _connect()
+    try:
+        cur = c.cursor()
+        cur.execute(sql.replace('?', '%s') if PG else sql, args)
+        c.commit()
+    finally:
+        c.close()
+
+
+def _pump(r, qu, stop):
+    """Baca respons di thread lain supaya generator bisa kirim keepalive saat provider diam."""
+    try:
+        rd = getattr(r, 'read1', None) or r.read
+        while not stop.is_set():
+            c = rd(4096)
+            if not c:
+                break
+            qu.put(('c', c))
+        qu.put(('e', None))
+    except Exception as x:
+        qu.put(('x', x))
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
 
 
 @bp.route('/api/ai-settings', methods=['GET', 'PUT'])
@@ -316,24 +353,34 @@ def ai_proxy():
     body = d.get('body')
     data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
     try:
-        r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=120)
+        r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=300)
     except urllib.error.HTTPError as e:
         r = e
     except Exception:
         return err('Relay gagal terhubung ke provider.', 502)
-    rd = getattr(r, 'read1', None) or r.read
+    ctype = r.headers.get('Content-Type', 'application/json')
+    sse = 'event-stream' in ctype
+    qu, stop = queue.Queue(), threading.Event()
+    threading.Thread(target=_pump, args=(r, qu, stop), daemon=True).start()
 
     def gen():
+        last = b'\n\n'
         try:
             while True:
-                c = rd(4096)
-                if not c:
-                    break
+                try:
+                    k, c = qu.get(timeout=5)
+                except queue.Empty:
+                    if sse and last == b'\n\n':
+                        yield KA  # cegah proxy memutus koneksi saat model berpikir lama
+                    continue
+                if k != 'c':
+                    return
+                last = (last + c)[-2:]
                 yield c
         finally:
-            r.close()
+            stop.set()
     code = getattr(r, 'status', None) or r.code
-    return Response(gen(), status=code, content_type=r.headers.get('Content-Type', 'application/json'), headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
+    return Response(gen(), status=code, content_type=ctype, headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
 
 
 def _sol_left(uid):
@@ -364,41 +411,86 @@ def sol_chat():
     db().commit()
     if cur.rowcount < 1:
         return err('Trial GPT-6.2 Sol habis (%d pesan per akun). Pemakaian selanjutnya berbayar. Pakai model lain atau isi API key sendiri.' % SOL_FREE, 402)
-
-    def refund():
-        q('UPDATE hka_users SET sol_used=MAX(COALESCE(sol_used,0)-1,0) WHERE id=?' if not PG else 'UPDATE hka_users SET sol_used=GREATEST(COALESCE(sol_used,0)-1,0) WHERE id=?', (u['id'],))
-        db().commit()
+    uid = u['id']
+    refund_sql = 'UPDATE hka_users SET sol_used=' + ('GREATEST' if PG else 'MAX') + '(COALESCE(sol_used,0)-1,0) WHERE id=?'
     d['model'] = SOL_MODEL
     d['stream'] = True
+    d.setdefault('reasoning_effort', 'low')  # tanpa ini model bisa diam lama sebelum mulai menjawab
     body = json.dumps(d).encode()
     if len(body) > 8_000_000:
-        refund()
+        _db_exec(refund_sql, (uid,))
         return err('Pesan terlalu besar.', 413)
+    left = _sol_left(uid)
     req = urllib.request.Request(SOL_BASE + '/chat/completions', data=body, method='POST',
                                  headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SOL_KEY})
-    try:
-        r = _opener.open(req, timeout=120)
-    except urllib.error.HTTPError as e:
-        r = e
-    except Exception:
-        refund()
-        return err('Server router tidak terjangkau. Jatah trial tidak terpakai.', 502)
-    code = getattr(r, 'status', None) or r.code
-    if code >= 400:
-        refund()
-    left = _sol_left(u['id'])
-    rd = getattr(r, 'read1', None) or r.read
+    qu, stop, box = queue.Queue(), threading.Event(), {}
+
+    def work():
+        try:
+            try:
+                r = _opener.open(req, timeout=300)
+            except urllib.error.HTTPError as e:
+                qu.put(('h', e.code, e.read(4000)))
+                e.close()
+                return
+            box['r'] = r
+            qu.put(('o', None))
+            _pump(r, qu, stop)
+        except Exception as x:
+            qu.put(('x', x))
+    threading.Thread(target=work, daemon=True).start()
 
     def gen():
+        t0, shown, last = time.time(), False, b''
         try:
+            yield _sse({'hka': 'Menghubungi model…'})
             while True:
-                c = rd(4096)
-                if not c:
-                    break
-                yield c
+                try:
+                    it = qu.get(timeout=5)
+                except queue.Empty:
+                    if shown:
+                        if last[-2:] == b'\n\n' or not last:
+                            yield KA
+                    elif last[-2:] == b'\n\n' or not last:
+                        yield _sse({'hka': 'Model masih berpikir… %d dtk' % (time.time() - t0)})
+                    continue
+                k = it[0]
+                if k == 'o':
+                    yield _sse({'hka': 'Model mulai berpikir…'})
+                    continue
+                if k == 'c':
+                    last = (last + it[1])[-2:]
+                    if _CONTENT.search(it[1]):
+                        shown = True
+                    yield it[1]
+                    continue
+                if k == 'e':
+                    return
+                if not shown:
+                    _db_exec(refund_sql, (uid,))
+                msg = 'Server router tidak terjangkau.'
+                if k == 'h':
+                    msg = 'Router menolak (kode %d).' % it[1]
+                    try:
+                        j = json.loads(it[2])
+                        e = j.get('error', j) if isinstance(j, dict) else j
+                        m = e.get('message') if isinstance(e, dict) else e
+                        if m:
+                            msg += ' ' + str(m)[:240]
+                    except Exception:
+                        pass
+                if not shown:
+                    msg += ' Jatah trial tidak terpakai.'
+                yield _sse({'error': {'message': msg}})
+                yield b'data: [DONE]\n\n'
+                return
         finally:
-            r.close()
-    return Response(gen(), status=code, content_type=r.headers.get('Content-Type', 'application/json'),
+            stop.set()
+            try:
+                box['r'].close()
+            except Exception:
+                pass
+    return Response(gen(), mimetype='text/event-stream',
                     headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache', 'X-Sol-Left': str(left)})
 
 
