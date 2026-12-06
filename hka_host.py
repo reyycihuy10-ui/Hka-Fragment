@@ -17,7 +17,7 @@ Batas keamanan yang jujur:
     untuk admin dan kode tepercaya, dan butuh persetujuan eksplisit saat diaktifkan.
   - CPU dibatasi lewat pemantauan (program dihentikan jika terus melewati batas), bukan throttling kernel.
 """
-import fcntl, json, os, platform, posixpath, re, resource, shlex, shutil, signal, socket, subprocess, sys, threading, time
+import base64, fcntl, io, json, os, platform, posixpath, re, resource, shlex, shutil, signal, socket, subprocess, sys, threading, time, zipfile
 from collections import deque
 from functools import wraps
 
@@ -54,6 +54,8 @@ _C = {}   # (uid,name) -> deque cpu
 _D = {}   # cache ukuran disk
 _RL = {}  # rate limit
 HB = {'last': time.time(), 'maxgap': 0.0, 'gaps': 0}
+PRES_GRACE = max(30, _i('HKA_PRESENCE_GRACE', 90))  # detik tanpa ping dari web = dianggap ditutup
+_BOOT = time.time()
 _ISO = {}
 
 
@@ -79,6 +81,7 @@ def _root(uid):
     p = os.path.join(HOME, 'u%d' % int(uid))
     for d in ('run', 'env', 'logs', 'npm'):
         os.makedirs(os.path.join(p, '.hka', d), exist_ok=True)
+    os.makedirs(os.path.join(p, 'workspace'), exist_ok=True)
     try:
         os.chmod(HOME, 0o700)
         os.chmod(p, 0o700)
@@ -567,6 +570,72 @@ def _schedule(uid, name, now):
         _srun(uid, name, run)
 
 
+# ---------- presence: web ditutup = program berhenti, dibuka lagi = lanjut ----------
+def _seen_path(uid):
+    return os.path.join(HOME, 'u%d' % uid, 'seen.json')
+
+
+def _resume_path(uid):
+    return os.path.join(HOME, 'u%d' % uid, 'resume.json')
+
+
+def _present(uid, now):
+    last = max(_rj(_seen_path(uid), {}).get('t', 0), _BOOT)
+    return now - last <= PRES_GRACE
+
+
+def _sleep_apps(uid, now):
+    names = [n for n in _apps(uid) if _run(uid, n).get('status') in ('running', 'backoff')]
+    if not names:
+        return
+    old = _rj(_resume_path(uid), {}).get('names', [])
+    _wj(_resume_path(uid), {'names': sorted(set(old) | set(names)), 'at': int(now)})
+    for n in names:
+        try:
+            _stop(uid, n, False, 'web ditutup')
+        except Exception:
+            pass
+
+
+def _wake_apps(uid):
+    st = _state()
+    if not st.get('enabled') or st.get('halted'):
+        return []
+    names = _rj(_resume_path(uid), {}).get('names', [])
+    if not names:
+        return []
+    try:
+        os.remove(_resume_path(uid))
+    except OSError:
+        pass
+    ok = []
+    for n in names:
+        if n in _apps(uid):
+            try:
+                _start(uid, n, 'web dibuka')
+                ok.append(n)
+            except Exception:
+                pass
+    return ok
+
+
+def _ping(uid, off=False):
+    os.makedirs(os.path.join(HOME, 'u%d' % uid), exist_ok=True)
+    # off: web ditutup. Beri 15 dtk agar reload halaman tidak mematikan program
+    _wj(_seen_path(uid), {'t': time.time() - PRES_GRACE + 15 if off else time.time()})
+    return [] if off else _wake_apps(uid)
+
+
+def _presence_tick(now):
+    st = _state()
+    if not st.get('enabled') or st.get('halted'):
+        return
+    for d in os.listdir(HOME):
+        m = re.match(r'^u(\d+)$', d)
+        if m and not _present(int(m.group(1)), now):
+            _sleep_apps(int(m.group(1)), now)
+
+
 def _tick(boot):
     st = _state()
     now = time.time()
@@ -574,6 +643,10 @@ def _tick(boot):
         _stop_all('file STOP')
         st = _setstate(halted=True)
         _audit(0, 'panic', 'file STOP')
+    try:
+        _presence_tick(now)
+    except Exception as ex:
+        _audit(0, 'presence-error', str(ex))
     for d in os.listdir(HOME):
         if not re.match(r'^u\d+$', d):
             continue
@@ -627,7 +700,12 @@ def _ver(cmd):
         return ''
 
 
-def caps():
+_CC = {'t': 0, 'v': None}
+
+
+def caps(force=False):
+    if not force and _CC['v'] and time.time() - _CC['t'] < 20:
+        return _CC['v']
     items = []
 
     def add(k, label, ok, detail, must=False):
@@ -696,7 +774,82 @@ def caps():
         v, msg = 'mungkin', 'Tanda-tanda mendukung 24/7, tetapi tidak dijamin: platform bisa menghentikan atau membekukan server kapan saja.'
     else:
         v, msg = 'belum_terbukti', '24/7 belum bisa dipastikan. Program jalan di background selama server hidup, tetapi bisa berhenti kalau platform menidurkan atau me-restart server.'
-    return {'items': items, 'blockers': blockers, 'warn': warn, 'verdict': v, 'message': msg, 'iso': iso, 'limits': LIM, 'uptime': int(up)}
+    _CC['v'] = {'items': items, 'blockers': blockers, 'warn': warn, 'verdict': v, 'message': msg, 'iso': iso, 'limits': LIM, 'uptime': int(up)}
+    _CC['t'] = time.time()
+    return _CC['v']
+
+
+# ---------- zip & sinkron ----------
+SKIP_DIRS = {'node_modules', '.pylibs', '.git', '__pycache__', '.venv'}
+
+
+def _unzip(uid, dest, data):
+    n = tot = 0
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for zi in z.infolist():
+            nm = zi.filename.replace('\\', '/').lstrip('/')
+            if zi.is_dir() or not nm:
+                continue
+            tot += zi.file_size
+            if n > 5000 or tot > 200 * MB or not _quota_ok(uid, tot):
+                raise ValueError('ZIP terlalu besar atau kuota disk habis')
+            parts = [x for x in nm.split('/') if x not in ('', '.')]
+            if '..' in parts or '.hka' in parts:
+                continue
+            t = _safe(uid, _rel(uid, dest) + '/' + '/'.join(parts))
+            if not t:
+                continue
+            os.makedirs(os.path.dirname(t), exist_ok=True)
+            with z.open(zi) as src, open(t, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+            n += 1
+    _D.pop(('u', uid), None)
+    return n
+
+
+def _mkzip(uid, base, dest_name=None):
+    buf = io.BytesIO()
+    tot = 0
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        if os.path.isfile(base):
+            z.write(base, os.path.basename(base))
+        else:
+            for r, ds, fs in os.walk(base):
+                ds[:] = [d for d in ds if d not in SKIP_DIRS and d != '.hka']
+                for f in fs:
+                    fp = os.path.join(r, f)
+                    if os.path.islink(fp):
+                        continue
+                    tot += os.path.getsize(fp)
+                    if tot > 60 * MB:
+                        raise ValueError('Isi terlalu besar untuk ZIP (maks 60MB)')
+                    z.write(fp, os.path.relpath(fp, base))
+    return buf.getvalue()
+
+
+def _pull(uid, root):
+    base = _safe(uid, root)
+    out = {}
+    tot = skipped = 0
+    if not base or not os.path.isdir(base):
+        return out, 0
+    for r, ds, fs in os.walk(base):
+        ds[:] = [d for d in ds if d not in SKIP_DIRS and d != '.hka']
+        for f in fs:
+            fp = os.path.join(r, f)
+            try:
+                if os.path.islink(fp) or os.path.getsize(fp) > MB or len(out) >= 2000 or tot > 20 * MB:
+                    skipped += 1
+                    continue
+                b = open(fp, 'rb').read()
+                if b'\x00' in b:
+                    skipped += 1
+                    continue
+                out[os.path.relpath(fp, base).replace(os.sep, '/')] = b.decode('utf-8', 'replace')
+                tot += len(b)
+            except Exception:
+                skipped += 1
+    return out, skipped
 
 
 # ---------- terminal ----------
@@ -776,7 +929,7 @@ def _host(uid, cwd, a, user):
     c, r = a[0], a[1:]
     st = _state()
     if c == 'caps':
-        d = caps()
+        d = caps(True)
         return '\n'.join(('[ok] ' if x['ok'] else '[--] ' if x['ok'] is None else '[X ] ') + x['label'] + (' - ' + x['detail'] if x['detail'] else '') for x in d['items']) + '\n\nVonis 24/7: ' + d['verdict'] + '\n' + d['message']
     if c == 'enable':
         return enable(uid, '--accept-risk' in r)[1]
@@ -931,7 +1084,7 @@ def _host_start(uid, cwd, r):
 
 
 def enable(uid, ack):
-    d = caps()
+    d = caps(True)
     if d['blockers']:
         return False, 'Tidak bisa diaktifkan.\n' + d['message']
     if d['iso'] != 'bwrap' and not ack:
@@ -962,7 +1115,7 @@ host disable                    matikan hosting'''
 
 HELP = '''Perintah: help, pwd, cd, ls [-l], cat, head, tail [-n N], mkdir, touch, rm [-r], mv, cp [-r],
 echo teks [> file], python file.py, node file.js (maks 30 dtk), pip install|list, npm install|ls,
-df, free, whoami, date, clear, host ...
+zip, unzip, df, free, whoami, date, clear, host ...
 Ketik "host" untuk bantuan hosting. Ini terminal terkontrol, bukan shell root.'''
 
 
@@ -1124,6 +1277,39 @@ def exec_line(uid, cwd, line, user):
             return 'File tidak ditemukan: %s' % r[0], cwd, False
         _audit(uid, 'run-fg', line)
         return _fg(uid, cwd, _mkcmd({'cmd': [c, os.path.relpath(f, _safe(uid, cwd))] + r[1:]}), 30), cwd, False
+    if c == 'zip':
+        t = [x for x in r if not x.startswith('-')]
+        if len(t) != 2:
+            return 'Pakai: zip hasil.zip folder_atau_file', cwd, False
+        s, d = _safe(uid, _vp(cwd, t[1])), _safe(uid, _vp(cwd, t[0]))
+        if not s or not d or not os.path.exists(s):
+            return 'zip: path tidak valid', cwd, False
+        try:
+            data = _mkzip(uid, s)
+        except ValueError as ex:
+            return str(ex), cwd, False
+        if not _quota_ok(uid, len(data)):
+            return 'Kuota disk habis', cwd, False
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        open(d, 'wb').write(data)
+        _D.pop(('u', uid), None)
+        _audit(uid, 'zip', line)
+        return 'Dibuat %s (%s)' % (t[0], _fmt(len(data))), cwd, False
+    if c == 'unzip':
+        t = [x for x in r if x != '-d']
+        if not t:
+            return 'Pakai: unzip file.zip [-d folder]', cwd, False
+        f = _safe(uid, _vp(cwd, t[0]))
+        dest = _safe(uid, _vp(cwd, t[1])) if len(t) > 1 else _safe(uid, cwd)
+        if not f or not os.path.isfile(f) or not dest:
+            return 'unzip: file atau tujuan tidak valid', cwd, False
+        os.makedirs(dest, exist_ok=True)
+        try:
+            n = _unzip(uid, dest, open(f, 'rb').read())
+        except Exception as ex:
+            return 'unzip gagal: %s' % ex, cwd, False
+        _audit(uid, 'unzip', line)
+        return '%d berkas diekstrak' % n, cwd, False
     if c == 'pip':
         py = shutil.which('python3')
         if not py:
@@ -1209,7 +1395,7 @@ def attach(bp, user_fn, err):
         if not _rl(u['id'], 'caps', 20, 60):
             return err('Terlalu banyak permintaan.', 429)
         s = _state()
-        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps())
+        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'))
 
     @bp.route('/api/host/enable', methods=['POST'])
     @auth(False, 'ctl', 10, 60)
@@ -1230,6 +1416,12 @@ def attach(bp, user_fn, err):
         _setstate(enabled=False)
         _audit(u['id'], 'disable', 'stop %d' % n)
         return jsonify(ok=True, message='Hosting dimatikan. %d program dihentikan.' % n)
+
+    @bp.route('/api/host/presence', methods=['POST'])
+    @auth(True, 'pres', 30, 60)
+    def h_presence(u):
+        d = request.get_json(silent=True) or {}
+        return jsonify(ok=True, resumed=_ping(u['id'], bool(d.get('off'))))
 
     @bp.route('/api/host/ps')
     @auth()
@@ -1325,6 +1517,84 @@ def attach(bp, user_fn, err):
         _D.pop(('u', u['id']), None)
         _audit(u['id'], 'fs-' + str(op), _rel(u['id'], p))
         return jsonify(ok=True)
+
+    @bp.route('/api/host/sync', methods=['POST'])
+    @auth(True, 'sync', 60, 60)
+    def h_sync(u):
+        d = request.get_json(silent=True) or {}
+        root = str(d.get('root') or 'workspace')
+        fl = d.get('files') or {}
+        dl = d.get('delete') or []
+        if not isinstance(fl, dict) or len(fl) > 2000 or not isinstance(dl, list):
+            return err('Data sinkron tidak valid')
+        tot = sum(len(v.encode()) for v in fl.values() if isinstance(v, str))
+        if tot > 30 * MB or not _quota_ok(u['id'], tot):
+            return err('Terlalu besar atau kuota disk habis', 413)
+        w = sk = 0
+        for rp, c in fl.items():
+            p = _safe(u['id'], root + '/' + str(rp))
+            if not p or not isinstance(c, str) or len(c) > 2 * MB or p == os.path.realpath(_root(u['id'])):
+                sk += 1
+                continue
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'w', newline='') as f:
+                f.write(c)
+            w += 1
+        for rp in dl[:2000]:
+            p = _safe(u['id'], root + '/' + str(rp))
+            if p and os.path.isfile(p):
+                os.remove(p)
+        _D.pop(('u', u['id']), None)
+        _audit(u['id'], 'sync', 'tulis %d, hapus %d' % (w, len(dl)))
+        return jsonify(ok=True, written=w, skipped=sk)
+
+    @bp.route('/api/host/pull')
+    @auth()
+    def h_pull(u):
+        files, sk = _pull(u['id'], request.args.get('path', 'workspace'))
+        return jsonify(files=files, skipped=sk)
+
+    @bp.route('/api/host/upload', methods=['POST'])
+    @auth(True, 'upl', 20, 60)
+    def h_upload(u):
+        d = request.get_json(silent=True) or {}
+        try:
+            data = base64.b64decode(d.get('b64') or '', validate=False)
+        except Exception:
+            return err('Data tidak valid')
+        name = os.path.basename(str(d.get('name') or 'berkas')).replace('\x00', '')[:100]
+        dest = _safe(u['id'], d.get('path', ''))
+        if not dest or not name or len(data) > 48 * MB:
+            return err('Path atau ukuran tidak valid', 413)
+        os.makedirs(dest, exist_ok=True)
+        if d.get('extract') and name.lower().endswith('.zip'):
+            try:
+                n = _unzip(u['id'], dest, data)
+            except Exception as ex:
+                return err('ZIP gagal: %s' % ex)
+            _audit(u['id'], 'upload-zip', '%s -> %d berkas' % (name, n))
+            return jsonify(ok=True, message='%d berkas diekstrak' % n)
+        t = _safe(u['id'], _rel(u['id'], dest) + '/' + name)
+        if not t or not _quota_ok(u['id'], len(data)):
+            return err('Path tidak valid atau kuota habis', 413)
+        open(t, 'wb').write(data)
+        _D.pop(('u', u['id']), None)
+        _audit(u['id'], 'upload', name)
+        return jsonify(ok=True, message='Terunggah: ' + name)
+
+    @bp.route('/api/host/zip')
+    @auth(True, 'zip', 20, 60)
+    def h_zip(u):
+        p = _safe(u['id'], request.args.get('path', ''))
+        if not p or not os.path.exists(p):
+            return err('Path tidak ada', 404)
+        try:
+            data = _mkzip(u['id'], p)
+        except ValueError as ex:
+            return err(str(ex), 413)
+        nm = (os.path.basename(p) or 'host') + '.zip'
+        _audit(u['id'], 'zip-unduh', nm)
+        return jsonify(name=nm, b64=base64.b64encode(data).decode())
 
     @bp.route('/api/host/env', methods=['GET', 'PUT'])
     @auth()
