@@ -17,11 +17,11 @@ Batas keamanan yang jujur:
     untuk admin dan kode tepercaya, dan butuh persetujuan eksplisit saat diaktifkan.
   - CPU dibatasi lewat pemantauan (program dihentikan jika terus melewati batas), bukan throttling kernel.
 """
-import base64, fcntl, io, json, os, platform, posixpath, re, resource, shlex, shutil, signal, socket, subprocess, sys, threading, time, zipfile
+import base64, codecs, fcntl, io, json, os, platform, posixpath, queue, re, resource, select, shlex, shutil, signal, socket, subprocess, sys, threading, time, zipfile
 from collections import deque
 from functools import wraps
 
-from flask import jsonify, request
+from flask import Response, jsonify, request
 
 E = os.environ.get
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -857,6 +857,60 @@ def _cap(s, n=60000):
     return s if len(s) <= n else s[:n] + '\n…(dipotong)'
 
 
+_TL = threading.local()
+
+
+class _Sink:
+    def __init__(s):
+        s.q = queue.Queue()
+        s.stop = threading.Event()
+
+
+def _fg_live(p, sk, timeout):
+    dec = codecs.getincrementaldecoder('utf-8')('replace')
+    fd = p.stdout.fileno()
+    t0, tot, note = time.time(), 0, ''
+    while True:
+        if sk.stop.is_set():
+            note = '\n^C'
+            break
+        left = timeout - (time.time() - t0)
+        if left <= 0:
+            note = '\n[dihentikan: melewati %ds. Untuk proses panjang pakai: host start]' % timeout
+            break
+        if select.select([fd], [], [], min(left, 0.2))[0]:
+            b = os.read(fd, 4096)
+            if not b:
+                break
+            tot += len(b)
+            if tot <= 600000:
+                t = dec.decode(b)
+                if t:
+                    sk.q.put(t)
+            elif tot - len(b) <= 600000:
+                sk.q.put('\n…(dipotong)')
+        elif p.poll() is not None:
+            break
+    if note:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except Exception:
+            pass
+    try:
+        p.wait(timeout=5)
+    except Exception:
+        pass
+    if not note and p.returncode not in (0, None):
+        note = '\n[kode keluar %s]' % p.returncode
+    if note:
+        sk.q.put(note)
+    try:
+        p.stdout.close()
+    except Exception:
+        pass
+    return ''
+
+
 def _fg(uid, cwd, argv, timeout=30, extra=None):
     cw = _safe(uid, cwd)
     env = _env_for(uid, cw, extra)
@@ -864,6 +918,9 @@ def _fg(uid, cwd, argv, timeout=30, extra=None):
     try:
         p = subprocess.Popen(a, cwd=cw, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         _limits(p.pid)
+        sk = getattr(_TL, 'sk', None)
+        if sk is not None:
+            return _fg_live(p, sk, timeout)
         try:
             out, _ = p.communicate(timeout=timeout)
             return _cap(out.decode('utf-8', 'replace')) + ('' if p.returncode == 0 else '\n[kode keluar %s]' % p.returncode)
@@ -1450,6 +1507,51 @@ def attach(bp, user_fn, err):
             line = re.sub(r'(set\s+\S+?=).*', r'\1***', line)
         _audit(u['id'], 'exec', line)
         return jsonify(out=_cap(out), cwd=ncwd, clear=clr)
+
+    @bp.route('/api/host/exec_stream', methods=['POST'])
+    @auth(False, 'exec', 60, 60)
+    def h_exec_stream(u):
+        d = request.get_json(silent=True) or {}
+        line = str(d.get('line') or '')[:2000]
+        cwd = str(d.get('cwd') or '')
+        if _safe(u['id'], cwd) is None:
+            cwd = ''
+        sk, res, uid = _Sink(), {}, u['id']
+
+        def work():
+            _TL.sk = sk
+            try:
+                res['r'] = exec_line(uid, cwd, line, u)
+            except ValueError as ex:
+                res['r'] = (str(ex), cwd, False)
+            except Exception as ex:
+                res['r'] = ('Error: %s' % ex, cwd, False)
+            finally:
+                _TL.sk = None
+                sk.q.put(None)
+
+        al = line
+        if al.split()[:1] and al.split()[0] == 'host' and 'env' in al.split()[:3] and ' set ' in al:
+            al = re.sub(r'(set\s+\S+?=).*', r'\1***', al)
+        _audit(uid, 'exec', al)
+        threading.Thread(target=work, daemon=True).start()
+
+        def gen():
+            try:
+                while True:
+                    try:
+                        t = sk.q.get(timeout=2)
+                    except queue.Empty:
+                        yield '{"k":1}\n'
+                        continue
+                    if t is None:
+                        break
+                    yield json.dumps({'o': t}) + '\n'
+                out, ncwd, clr = res.get('r', ('', cwd, False))
+                yield json.dumps({'o': _cap(out), 'cwd': ncwd, 'clear': clr, 'done': 1}) + '\n'
+            finally:
+                sk.stop.set()
+        return Response(gen(), mimetype='application/x-ndjson', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
     @bp.route('/api/host/fs')
     @auth()
