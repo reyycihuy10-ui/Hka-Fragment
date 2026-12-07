@@ -281,9 +281,9 @@ def _env_for(uid, cwd, extra=None):
     return e
 
 
-def _wrap(argv, cwd, env, net=True, root=None):
+def _wrap(argv, cwd, env, net=True, root=None, tty=False):
     if _iso() == 'bwrap':
-        b = ['bwrap', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--new-session', '--ro-bind', '/usr', '/usr']
+        b = ['bwrap', '--unshare-pid', '--unshare-ipc', '--unshare-uts'] + (['--die-with-parent'] if tty else ['--new-session']) + ['--ro-bind', '/usr', '/usr']
         for p in ('/lib', '/lib64', '/bin', '/sbin', '/etc/ssl', '/etc/ca-certificates', '/etc/resolv.conf', '/etc/hosts', '/etc/alternatives'):
             if os.path.exists(p):
                 b += ['--ro-bind', p, p]
@@ -418,6 +418,11 @@ def _stop_all(why):
                         n += 1
                     except Exception:
                         pass
+    try:
+        import hka_pty
+        n += hka_pty.kill_all(why)
+    except Exception:
+        pass
     return n
 
 
@@ -1415,6 +1420,14 @@ def exec_line(uid, cwd, line, user):
 
 
 # ---------- Flask ----------
+def _pty_state():
+    try:
+        import hka_pty
+        return hka_pty.state()
+    except Exception:
+        return {'ok': False, 'why': 'hka_pty.py tidak dimuat. Unggah berkasnya ke folder yang sama dengan hka_host.py.'}
+
+
 def is_admin(u):
     if not ADMINS:
         return False
@@ -1446,6 +1459,12 @@ def attach(bp, user_fn, err):
             return w
         return deco
 
+    try:
+        import hka_pty
+        hka_pty.attach(bp, auth, err)
+    except Exception as ex:
+        print('hka_pty tidak dimuat:', ex)
+
     @bp.route('/api/host/caps')
     def h_caps():
         u = user_fn()
@@ -1456,7 +1475,7 @@ def attach(bp, user_fn, err):
         if not _rl(u['id'], 'caps', 20, 60):
             return err('Terlalu banyak permintaan.', 429)
         s = _state()
-        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'))
+        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'), pty=_pty_state())
 
     @bp.route('/api/host/enable', methods=['POST'])
     @auth(False, 'ctl', 10, 60)
