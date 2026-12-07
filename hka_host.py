@@ -1131,6 +1131,10 @@ def exec_line(uid, cwd, line, user):
     if not a:
         return '', cwd, False
     c, r = a[0], a[1:]
+    if c == 'pip3':
+        c = 'pip'
+    if c in ('python', 'python3') and r[:1] in (['--version'], ['-V']):
+        return 'Python ' + platform.python_version(), cwd, False
     st = _state()
     if c in ('help', '?'):
         return HELP, cwd, False
