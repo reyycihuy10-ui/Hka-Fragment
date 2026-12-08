@@ -798,6 +798,12 @@ try:
 except Exception as _e:
     print('hka_host tidak dimuat:', _e)
 
+try:
+    import hka_copilot
+    hka_copilot.attach(bp, _user, err)
+except Exception as _e:
+    print('hka_copilot tidak dimuat:', _e)
+
 
 def create_app():
     app = Flask(__name__)
