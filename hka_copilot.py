@@ -361,7 +361,7 @@ async def _session(uid, st, model):
     await _drop(st)
     c = await _get_client()
     s = await c.create_session(model=model, working_directory=_ws(uid, ''), permissions={'on_request': _perm},
-                               tools={'available_tools': [], 'definitions': _tools(uid)}, events={'streaming': True},
+                               tools={'available_tools': ['custom:' + n for n in sorted(NAMES)], 'definitions': _tools(uid)}, events={'streaming': True},
                                github={'token': st['token']}, system_message={'mode': 'append', 'content': SYS})
     st['sess'], st['model'], st['sid'] = s, model, getattr(s, 'session_id', '') or ''
     return s
