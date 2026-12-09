@@ -18,6 +18,7 @@ Batas keamanan yang jujur:
   - CPU dibatasi lewat pemantauan (program dihentikan jika terus melewati batas), bukan throttling kernel.
 """
 import base64, codecs, fcntl, io, json, os, platform, posixpath, queue, re, resource, select, shlex, shutil, signal, socket, subprocess, sys, threading, time, zipfile
+import fnmatch, html as html_mod, http.client, ipaddress, ssl, urllib.parse
 from collections import deque
 from functools import wraps
 
@@ -921,13 +922,22 @@ def _fg(uid, cwd, argv, timeout=30, extra=None):
     env = _env_for(uid, cw, extra)
     a, e = _wrap(argv, cw, env, True, _root(uid))
     try:
-        p = subprocess.Popen(a, cwd=cw, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        sd = getattr(_TL, 'stdin', None)
+        p = subprocess.Popen(a, cwd=cw, env=e, stdin=subprocess.PIPE if sd else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
         _limits(p.pid)
         sk = getattr(_TL, 'sk', None)
         if sk is not None:
+            if sd:
+                def _wr():
+                    try:
+                        p.stdin.write(sd)
+                        p.stdin.close()
+                    except Exception:
+                        pass
+                threading.Thread(target=_wr, daemon=True).start()
             return _fg_live(p, sk, timeout)
         try:
-            out, _ = p.communicate(timeout=timeout)
+            out, _ = p.communicate(input=sd or None, timeout=timeout)
             return _cap(out.decode('utf-8', 'replace')) + ('' if p.returncode == 0 else '\n[kode keluar %s]' % p.returncode)
         except subprocess.TimeoutExpired:
             try:
@@ -1185,6 +1195,544 @@ def _quota_ok(uid, add=0):
     return _udisk(uid) + add <= LIM['disk'] * MB
 
 
+# ---------- Agent: kebijakan izin, klasifikasi perintah, alat dev ----------
+# Dipakai hanya bila permintaan membawa agent=true (dari loop Agent di editor).
+# Terminal biasa milik admin tidak berubah.
+POL_DEF = {'ws': 'ok', 'dep': 'ask', 'srv': 'ask', 'cfg': 'ask', 'net': 'ask', 'del': 'ask',
+           'out': 'no', 'sec': 'no', 'acc': 'no', 'db': 'no'}
+POL_LBL = {'ws': 'Workspace proyek', 'dep': 'Instal dependencies', 'srv': 'Menjalankan server',
+           'cfg': 'Edit konfigurasi proyek', 'net': 'Akses internet', 'del': 'Hapus file proyek',
+           'out': 'File di luar workspace', 'sec': 'API key dan secrets', 'acc': 'Akun dan layanan eksternal',
+           'db': 'Hapus database'}
+SEC_RE = re.compile(r'(^|/)(\.env(\..*)?|[^/]*\.(pem|key|p12|pfx|jks|keystore)|id_(rsa|ed25519|ecdsa|dsa)(\.pub)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|credentials(\.json)?|secrets?(\.[A-Za-z]+)?|service-?account[^/]*\.json|\.git(/.*)?)$', re.I)
+CFG_RE = re.compile(r'(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|tsconfig[^/]*\.json|jsconfig\.json|pyproject\.toml|requirements[^/]*\.txt|setup\.(py|cfg)|Pipfile(\.lock)?|Dockerfile[^/]*|docker-compose[^/]*\.ya?ml|[^/]*\.config\.(js|cjs|mjs|ts)|\.eslintrc[^/]*|\.prettierrc[^/]*|\.babelrc|\.gitignore|\.gitattributes|Makefile|\.github/.*)$', re.I)
+DB_FILE_RE = re.compile(r'(\.(db|sqlite|sqlite3|sql|rdb)$|(^|/)prisma/(migrations|schema\.prisma)(/|$)|(^|/)migrations(/|$))', re.I)
+DB_CMD_RE = re.compile(r'\b(drop\s+(database|table|schema)|truncate\s+table|delete\s+from|flushall|flushdb|dropdb|migrate\s+reset|db\s+push|db\s+execute)\b', re.I)
+INST_SUB = ('install', 'i', 'add', 'ci', 'update')
+NPX_OK = ('prettier', 'eslint', 'tsc', 'jest', 'vitest', 'mocha', 'playwright', 'stylelint')
+GIT_OK = {'status', 'diff', 'log', 'show', 'branch', 'checkout', 'switch', 'add', 'commit', 'merge', 'init', 'restore',
+          'stash', 'rev-parse', 'blame', 'remote', 'clone', 'pull', 'fetch', 'push', 'tag', 'reset', 'rm', 'mv', 'ls-files'}
+GIT_BAD = {'-c', '-C', '--exec-path', '--git-dir', '--work-tree', '--upload-pack', '--receive-pack', '--exec', '--ext-diff',
+           '--textconv', '--output', '--open-files-in-pager', '--config', '--template', '--separate-git-dir', '--reference',
+           '--reference-if-able', '--recurse-submodules', '--recursive', '--no-index', '-F', '--file', '--bundle-uri',
+           '--server-option', '--push-option', '-O', '--super-prefix', '--namespace', '--paginate'}
+GIT_INTER = {'-p', '--patch', '-i', '--interactive', '-e', '--edit'}
+GIT_CFG_BAD = re.compile(r'(?im)^\s*(\[\s*(filter|alias|include|includeif|credential|difftool|mergetool|url|diff\s|merge\s)|(fsmonitor|sshcommand|hookspath|pager|editor|askpass|gitproxy|textconv|external|helper|program|command|cmd|smudge|clean|process|uploadpack|receivepack|insteadof|pushinsteadof|driver|proxy|sslcainfo|templatedir)\s*=)')
+HELP_AGENT = '''Alat tambahan:
+grep [-rniwFEclv] [-A/-B/-C N] [-m N] pola [path...]   cari teks (berkas rahasia dilewati)
+find [path] [-name pola] [-type f|d] [-maxdepth N]
+symbol NAMA [path]   cari definisi (pencarian teks, bukan LSP)   refs NAMA [path]   cari pemakaian
+check berkas...      diagnostik sintaks: .js (node --check), .py (compile), .json
+fmt [--check] berkas...   .py (black bila terpasang), .json, .js/.ts/.css/.html/.md (prettier lokal)
+test [path]          npm test, atau pytest / unittest
+npx prettier|eslint|tsc|jest|vitest|mocha|playwright|stylelint ...   hanya yang terpasang lokal
+npm test | npm run NAMA | npm ci
+fetch URL [--raw]    ambil halaman web (hanya publik, atau localhost port programmu yang berjalan)
+git status|diff|log|show|branch|checkout|switch|add|commit|merge|init|restore|stash|reset|rm|mv|tag|blame|remote|clone|pull|fetch|push'''
+
+
+def _er(m):
+    return str(m) + '\n[kode keluar 1]'
+
+
+def _policy():
+    p = dict(POL_DEF)
+    try:
+        for k, v in (_state().get('policy') or {}).items():
+            if k in p and v in ('ok', 'ask', 'no'):
+                p[k] = v
+    except Exception:
+        pass
+    return p
+
+
+def _agent_exec_ok():
+    return _iso() == 'bwrap' or E('HKA_AGENT_ALLOW_NOISO') == '1'
+
+
+def _in_ws(uid, p):
+    w = os.path.realpath(os.path.join(_root(uid), 'workspace'))
+    return p == w or p.startswith(w + os.sep)
+
+
+def _flag(t):
+    return t.startswith('-') and len(t) > 1
+
+
+_GREP_CL = set('rnilwFEcvHhIs')
+
+
+def _grep_args(r):
+    opts, pat, paths, i = [], None, [], 0
+    while i < len(r):
+        t = r[i]
+        if t == '--':
+            rest = r[i + 1:]
+            if pat is None and rest:
+                pat, rest = rest[0], rest[1:]
+            paths += rest
+            break
+        if _flag(t):
+            if t in ('-A', '-B', '-C', '-m') and i + 1 < len(r) and re.match(r'^\d{1,3}$', r[i + 1]):
+                opts += [t, r[i + 1]]
+                i += 2
+                continue
+            if re.match(r'^-[ABCm]\d{1,3}$', t) or re.match(r'^--(include|exclude)=[A-Za-z0-9_.*?\[\]-]{1,60}$', t):
+                opts.append(t)
+            elif not t.startswith('--') and all(ch in _GREP_CL for ch in t[1:]):
+                opts.append(t)
+            else:
+                raise ValueError('grep: opsi tidak didukung: %s' % t[:30])
+        elif pat is None:
+            pat = t
+        else:
+            paths.append(t)
+        i += 1
+    if pat is None:
+        raise ValueError('Pakai: grep [-rniwFE] pola [path...]')
+    return opts, pat, paths
+
+
+def _ftoks(c, r):
+    pos = [t for t in r if not _flag(t)]
+    if c in ('ls', 'cat', 'head', 'tail', 'mkdir', 'touch', 'rm', 'cd', 'zip', 'unzip', 'mv', 'cp', 'check', 'fmt', 'python', 'python3', 'node', 'test'):
+        return pos
+    if c == 'npx':
+        return pos[1:]
+    if c == 'echo':
+        for op in ('>>', '>'):
+            if op in r:
+                i = r.index(op)
+                return r[i + 1:i + 2]
+        return []
+    if c == 'grep':
+        try:
+            return _grep_args(r)[2]
+        except ValueError:
+            return []
+    if c == 'find':
+        return r[:1] if r and not _flag(r[0]) else []
+    if c in ('symbol', 'refs'):
+        return pos[1:]
+    if c == 'git':
+        o = list(r[r.index('--') + 1:]) if '--' in r else []
+        o += [t for t in pos if t.startswith(('/', '~'))]
+        if r[:1] == ['clone']:
+            o += pos[2:3]
+        return o
+    return []
+
+
+def _git_vals(r):
+    """Token git yang nilai pesan (-m) dan bukan berkas."""
+    pos, i = [], 0
+    while i < len(r):
+        t = r[i]
+        if t in ('-m', '--message') or (re.match(r'^-[A-Za-z]+m$', t)):
+            i += 2
+            continue
+        if not _flag(t):
+            pos.append(t)
+        i += 1
+    return pos
+
+
+def _classify(uid, cwd, line):
+    """Kembalikan (kategori->alasan, perlu_iso)."""
+    cats = {}
+
+    def add(k, why):
+        cats.setdefault(k, why)
+    try:
+        a = shlex.split(line)
+    except ValueError:
+        return {'out': 'sintaks tidak valid'}, False
+    if not a:
+        return {}, False
+    c, r = a[0], a[1:]
+    if c == 'pip3':
+        c = 'pip'
+    pos = [t for t in r if not _flag(t)]
+    ft = _ftoks(c, r)
+    for t in ft:
+        bad = t.startswith(('/', '~')) or '\x00' in t
+        if not bad:
+            p = _safe(uid, _vp(cwd, t))
+            bad = p is None or not _in_ws(uid, p)
+        if bad:
+            add('out', 'path di luar workspace: %s' % t[:60])
+    st = _git_vals(r) if c == 'git' else ft
+    for t in st:
+        for piece in re.split(r'[:=]', t):
+            if SEC_RE.search(piece.replace('\\', '/')):
+                add('sec', 'berkas rahasia: %s' % t[:60])
+    if c == 'rm':
+        add('del', 'hapus file')
+    if c in ('mv', 'cp', 'touch', 'rm', 'echo', 'unzip'):
+        for t in ft:
+            tt = t.replace('\\', '/')
+            if CFG_RE.search(tt):
+                add('cfg', 'ubah konfigurasi: %s' % t[:60])
+            if DB_FILE_RE.search(tt) and c in ('mv', 'rm'):
+                add('db', 'berkas database: %s' % t[:60])
+        if c == 'unzip':
+            add('cfg', 'unzip dapat menimpa berkas konfigurasi')
+    if c in ('pip', 'npm') and r[:1] and r[0] in INST_SUB:
+        add('dep', 'instal dependencies')
+        add('net', 'unduh paket dari internet')
+    if c == 'fetch':
+        add('net', 'akses internet')
+    if c == 'host':
+        s = r[0] if r else ''
+        if s in ('start', 'restart', 'stop', 'kill'):
+            add('srv', 'host %s' % s)
+        elif s == 'rm':
+            add('del', 'hapus pendaftaran program')
+        elif s == 'set':
+            add('cfg', 'ubah pengaturan program')
+        elif s == 'env':
+            add('sec', 'variabel lingkungan program')
+        elif s in ('enable', 'disable', 'panic'):
+            add('acc', 'kontrol layanan hosting')
+    if c == 'git':
+        s = pos[0] if pos else ''
+        if s in ('clone', 'pull', 'fetch'):
+            add('net', 'git %s' % s)
+        if s == 'push':
+            add('net', 'git push')
+            add('acc', 'git push mengubah layanan eksternal')
+        if s == 'remote' and any(x in r for x in ('add', 'set-url', 'remove', 'rename')):
+            add('cfg', 'ubah remote git')
+        if (s in ('reset', 'restore', 'rm') or (s == 'checkout' and ('--' in r or '.' in pos or '-f' in r or '--force' in r))
+                or (s == 'switch' and ('-f' in r or '--force' in r or '--discard-changes' in r))
+                or (s == 'branch' and any(x in r for x in ('-d', '-D', '--delete')))
+                or (s == 'stash' and any(x in r for x in ('drop', 'clear')))):
+            add('del', 'git %s dapat membuang perubahan' % s)
+    if c in ('npm', 'npx', 'host', 'pip', 'node', 'python', 'python3', 'test', 'fmt') and DB_CMD_RE.search(' '.join(r)):
+        add('db', 'perintah database destruktif')
+    iso = (c in ('python', 'python3', 'node', 'npx', 'test', 'fmt')
+           or (c == 'npm' and r[:1] and r[0] in INST_SUB + ('run', 'run-script', 'test'))
+           or (c == 'pip' and r[:1] == ['install'])
+           or (c == 'host' and r[:1] and r[0] in ('start', 'restart')))
+    return cats, bool(iso)
+
+
+def _agent_gate(uid, cwd, line, approved):
+    cats, iso = _classify(uid, cwd, line)
+    pol = _policy()
+    if iso and not _agent_exec_ok():
+        return {'blocked': True, 'cats': ['iso'], 'msg': 'Diblokir: server tanpa isolasi bwrap tidak boleh menjalankan kode proyek dari agent. Jalankan manual di terminal Host, atau pasang bwrap.'}
+    bl = [k for k in cats if pol.get(k) == 'no']
+    if bl:
+        return {'blocked': True, 'cats': bl, 'msg': 'Diblokir kebijakan izin (%s): %s. Operasi ini tidak bisa dijalankan agent, meski disetujui.' % (', '.join(POL_LBL[k] for k in bl), '; '.join(cats[k] for k in bl))}
+    ak = [k for k in cats if pol.get(k) == 'ask']
+    if ak and not approved:
+        return {'ask': True, 'cats': ak, 'msg': 'Perlu persetujuan (%s): %s' % (', '.join(POL_LBL[k] for k in ak), '; '.join(cats[k] for k in ak))}
+    return None
+
+
+# ---- util jaringan aman (SSRF) ----
+def _is_pub(ip):
+    try:
+        a = ipaddress.ip_address(ip.split('%')[0])
+    except ValueError:
+        return False
+    if getattr(a, 'ipv4_mapped', None):
+        a = a.ipv4_mapped
+    return a.is_global and not a.is_multicast
+
+
+def _ips(host, port=443):
+    try:
+        return sorted({x[4][0] for x in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
+    except Exception:
+        return []
+
+
+def _pub_host(host):
+    ips = _ips(host)
+    return bool(ips) and all(_is_pub(i) for i in ips)
+
+
+def _app_ports(uid):
+    inodes = set()
+    try:
+        for n in list(_apps(uid)):
+            run = _run(uid, n) or {}
+            if not _alive(run):
+                continue
+            for m in _members(run.get('pgid') or 0):
+                d = '/proc/%d/fd' % m['pid']
+                for fd in os.listdir(d):
+                    try:
+                        lk = os.readlink(os.path.join(d, fd))
+                    except OSError:
+                        continue
+                    if lk.startswith('socket:['):
+                        inodes.add(lk[8:-1])
+    except Exception:
+        return set()
+    ports = set()
+    for f in ('/proc/net/tcp', '/proc/net/tcp6'):
+        try:
+            lines = open(f).read().split('\n')[1:]
+        except OSError:
+            continue
+        for ln in lines:
+            x = ln.split()
+            if len(x) > 9 and x[3] == '0A' and x[9] in inodes:
+                try:
+                    ports.add(int(x[1].rsplit(':', 1)[1], 16))
+                except ValueError:
+                    pass
+    return ports
+
+
+def _http_get(uid, url, raw=False, maxb=400000):
+    hops = 0
+    while True:
+        u = urllib.parse.urlsplit(url)
+        if u.scheme not in ('http', 'https') or not u.hostname or u.username or u.password:
+            return _er('fetch: URL tidak valid (hanya http/https, tanpa user:pass)')
+        host, https = u.hostname, u.scheme == 'https'
+        try:
+            port = u.port or (443 if https else 80)
+        except ValueError:
+            return _er('fetch: port tidak valid')
+        if host in ('localhost', '127.0.0.1', '::1'):
+            ap = _app_ports(uid)
+            if https or port not in ap:
+                return _er('fetch: localhost hanya untuk port programmu yang sedang berjalan (http). Port aktif: %s' % (', '.join(map(str, sorted(ap))) or 'tidak ada'))
+            ip = '127.0.0.1'
+        else:
+            ips = _ips(host, port)
+            if not ips or not all(_is_pub(i) for i in ips):
+                return _er('fetch: host ditolak (bukan alamat internet publik)')
+            ip = ips[0]
+        try:
+            sock = socket.create_connection((ip, port), timeout=15)
+            if https:
+                sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            cn = (http.client.HTTPSConnection if https else http.client.HTTPConnection)(host, port, timeout=15)
+            cn.sock = sock
+            cn.request('GET', (u.path or '/') + ('?' + u.query if u.query else ''), headers={'User-Agent': 'HKA-Agent/1', 'Accept': 'text/*,application/json;q=0.9,*/*;q=0.1', 'Accept-Encoding': 'identity'})
+            resp = cn.getresponse()
+            if resp.status in (301, 302, 303, 307, 308) and resp.getheader('Location'):
+                url = urllib.parse.urljoin(url, resp.getheader('Location'))
+                cn.close()
+                hops += 1
+                if hops > 3:
+                    return _er('fetch: terlalu banyak pengalihan')
+                continue
+            ct = (resp.getheader('Content-Type') or '').lower()
+            head = 'HTTP %d %s\n' % (resp.status, url[:200])
+            if ct and not re.match(r'(text/|application/(json|xml|javascript|x-javascript|xhtml\+xml|ld\+json)|image/svg\+xml)', ct):
+                cn.close()
+                return head + '[tipe konten %s tidak ditampilkan]' % ct.split(';')[0][:60]
+            buf, t0 = b'', time.time()
+            while len(buf) <= maxb and time.time() - t0 < 20:
+                b = resp.read(16384)
+                if not b:
+                    break
+                buf += b
+            cn.close()
+            cut = len(buf) > maxb
+            m = re.search(r'charset=([\w-]+)', ct)
+            try:
+                txt = buf[:maxb].decode(m.group(1) if m else 'utf-8', 'replace')
+            except LookupError:
+                txt = buf[:maxb].decode('utf-8', 'replace')
+            if 'html' in ct and not raw:
+                txt = re.sub(r'(?is)<(script|style|noscript|svg)\b.*?</\1>', ' ', txt)
+                txt = re.sub(r'(?s)<!--.*?-->', ' ', txt)
+                txt = re.sub(r'(?s)<[^>]+>', ' ', txt)
+                txt = html_mod.unescape(txt)
+                txt = re.sub(r'[ \t\r\f\v]+', ' ', txt)
+                txt = re.sub(r'\n\s*\n+', '\n', txt).strip()
+            return head + _cap(txt, 20000) + ('\n…(dipotong)' if cut else '')
+        except Exception as ex:
+            return _er('fetch gagal: %s' % str(ex)[:150])
+
+
+# ---- util berkas ----
+_WALK_SKIP = {'node_modules', '.git', '.hka', '__pycache__', '.pylibs', '.venv'}
+
+
+def _walk_files(base, limit=4000, depth=12):
+    n = 0
+    b0 = base.rstrip(os.sep).count(os.sep)
+    for r, ds, fs in os.walk(base, followlinks=False):
+        ds[:] = sorted(d for d in ds if d not in _WALK_SKIP and not os.path.islink(os.path.join(r, d)))
+        if r.count(os.sep) - b0 >= depth:
+            ds[:] = []
+        for f in sorted(fs):
+            fp = os.path.join(r, f)
+            if os.path.islink(fp) or SEC_RE.search(f):
+                continue
+            n += 1
+            if n > limit:
+                return
+            yield fp
+
+
+def _lines_of(fp):
+    try:
+        if os.path.getsize(fp) > 1048576:
+            return []
+        b = open(fp, 'rb').read()
+    except OSError:
+        return []
+    if b'\x00' in b[:2048]:
+        return []
+    return b.decode('utf-8', 'replace').splitlines()
+
+
+def _scan(uid, cwd, name, arg, rx, cap=200):
+    cw = _safe(uid, cwd)
+    base = _safe(uid, _vp(cwd, arg or '.'))
+    if not base or not os.path.exists(base) or os.path.relpath(base, cw).startswith('..'):
+        return _er('path tidak valid atau di luar folder aktif')
+    fl = [base] if os.path.isfile(base) else _walk_files(base)
+    out = []
+    for fp in fl:
+        if os.path.isfile(fp) and SEC_RE.search(os.path.basename(fp)):
+            continue
+        for i, ln in enumerate(_lines_of(fp), 1):
+            if rx.search(ln):
+                out.append('%s:%d: %s' % (os.path.relpath(fp, cw), i, ln.strip()[:200]))
+                if len(out) >= cap:
+                    return '\n'.join(out) + '\n…(dipotong di %d hasil)' % cap
+    return '\n'.join(out) or '(tidak ada hasil)'
+
+
+def _cap_run(uid, cwd, argv, extra=None, timeout=15):
+    cw = _safe(uid, cwd)
+    a, e = _wrap(argv, cw, _env_for(uid, cw, extra), True, _root(uid))
+    try:
+        p = subprocess.run(a, cwd=cw, env=e, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        return p.returncode, (p.stdout + p.stderr).decode('utf-8', 'replace')
+    except Exception as ex:
+        return 1, str(ex)
+
+
+# ---- git ----
+def _git_url_ok(u):
+    m = re.match(r'^https://([A-Za-z0-9.-]{1,253})(:\d{1,5})?/[A-Za-z0-9._~/%+-]{1,300}$', u)
+    return bool(m) and _pub_host(m.group(1))
+
+
+def _git_cfg_ok(top):
+    """Tolak konfigurasi repo yang bisa menjalankan perintah atau mengalihkan jaringan."""
+    g = os.path.join(top, '.git')
+    if os.path.islink(g) or not os.path.isdir(g):
+        return 'bukan repo git di folder ini (jalankan git init, atau cd ke folder repo)'
+    cf = os.path.join(g, 'config')
+    try:
+        if os.path.islink(cf):
+            return '.git/config tidak valid'
+        t = open(cf, errors='replace').read() if os.path.exists(cf) else ''
+    except OSError:
+        return '.git/config tidak terbaca'
+    if GIT_CFG_BAD.search(t):
+        return '.git/config berisi pengaturan yang ditolak (filter, alias, hook, credential, perintah luar). Buat repo baru dengan git init atau git clone.'
+    for m in re.finditer(r'(?im)^\s*(url|pushurl)\s*=\s*(\S+)', t):
+        if not _git_url_ok(m.group(2)):
+            return 'remote .git/config harus https:// ke host publik'
+    return None
+
+
+def _git(uid, cwd, r, user):
+    gb = shutil.which('git')
+    if not gb:
+        return _er('git tidak ada di server.')
+    if not r:
+        return _er('Pakai: git status|diff|log|show|branch|checkout|switch|add|commit|merge|init|restore|stash|reset|rm|mv|tag|blame|remote|clone|pull|fetch|push')
+    s, args = r[0], r[1:]
+    if s not in GIT_OK:
+        return _er('git %s: tidak didukung. Didukung: %s' % (s[:20], ', '.join(sorted(GIT_OK))))
+    cw = _safe(uid, cwd)
+    pos, i, dd, vals = [], 0, False, 0
+    deny_inter = s in ('add', 'commit', 'checkout', 'restore', 'reset', 'stash', 'merge', 'tag')
+    while i < len(args):
+        t = args[i]
+        if '\x00' in t or len(t) > 2000:
+            return _er('git: argumen tidak valid')
+        if dd:
+            pos.append(t)
+        elif t == '--':
+            dd = True
+        elif _flag(t):
+            k = t.split('=', 1)[0]
+            if k in GIT_BAD or (s == 'clone' and k == '-u') or (s == 'push' and k == '-o') or (deny_inter and k in GIT_INTER):
+                return _er('git: opsi tidak diizinkan: %s' % k)
+            if re.match(r'^-[A-Za-z]{2,}$', t) and any(ch in 'cCFOox' for ch in t[1:]):
+                return _er('git: gabungan opsi tidak diizinkan: %s' % t)
+            if k in ('-m', '--message') and '=' not in t or (re.match(r'^-[A-Za-z]+m$', t) and s == 'commit'):
+                if i + 1 >= len(args):
+                    return _er('git: -m butuh pesan')
+                vals += 1
+                i += 1
+                if len(args[i]) > 2000:
+                    return _er('git: pesan terlalu panjang')
+        else:
+            pos.append(t)
+        i += 1
+    for t in pos:
+        if '::' in t or t.startswith('-'):
+            return _er('git: argumen tidak diizinkan: %s' % t[:60])
+        if '://' in t and not (s in ('clone', 'remote', 'pull', 'fetch', 'push') and _git_url_ok(t)):
+            return _er('git: hanya URL https:// ke host publik (tanpa user:pass) yang diizinkan')
+    cfg = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'core.editor=true',
+           '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', '-c', 'http.followRedirects=false',
+           '-c', 'credential.helper=', '-c', 'gc.auto=0', '-c', 'commit.gpgsign=false', '-c', 'core.askPass=']
+    nm = re.sub(r'[^\w .@-]', '', str((user or {}).get('username') or 'HKA'))[:40] or 'HKA'
+    env = {'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0', 'GIT_PAGER': 'cat',
+           'PAGER': 'cat', 'GIT_EDITOR': 'true', 'GIT_ASKPASS': '/bin/false', 'GIT_AUTHOR_NAME': nm,
+           'GIT_AUTHOR_EMAIL': 'u%d@hka.local' % uid, 'GIT_COMMITTER_NAME': nm, 'GIT_COMMITTER_EMAIL': 'u%d@hka.local' % uid,
+           'GIT_CEILING_DIRECTORIES': os.path.dirname(cw)}
+    if s == 'init':
+        if os.path.exists(os.path.join(cw, '.git')):
+            return _er('Repo git sudah ada di folder ini.')
+        return _fg(uid, cwd, [gb] + cfg + ['init'] + [x for x in args if _flag(x)], 30, env)
+    if s == 'clone':
+        if not pos or not _git_url_ok(pos[0]):
+            return _er('Pakai: git clone https://host/pemilik/repo [folder]')
+        name = pos[1] if len(pos) > 1 else re.sub(r'\.git$', '', pos[0].rstrip('/').rsplit('/', 1)[-1])
+        if not re.match(r'^[A-Za-z0-9._-]{1,80}$', name) or name.startswith('.'):
+            return _er('git clone: nama folder tidak valid')
+        d = _safe(uid, _vp(cwd, name))
+        if not d or os.path.exists(d) or os.path.relpath(d, cw).startswith('..'):
+            return _er('git clone: folder tujuan sudah ada atau tidak valid')
+        if not _quota_ok(uid):
+            return _er('Kuota disk habis')
+        return _fg(uid, cwd, [gb] + cfg + ['clone', '--no-tags'] + [x for x in args if _flag(x)] + ['--', pos[0], name], 180, env)
+    bad = _git_cfg_ok(cw)
+    if bad:
+        return _er('git: ' + bad)
+    if s == 'remote':
+        sub = pos[0] if pos else ''
+        if sub and sub not in ('add', 'remove', 'rm', 'rename', 'set-url', 'get-url', 'show'):
+            return _er('git remote: subperintah tidak didukung: %s' % sub[:20])
+        if sub in ('add', 'set-url'):
+            if len(pos) != 3 or not _git_url_ok(pos[2]) or not re.match(r'^[A-Za-z0-9._-]{1,40}$', pos[1]):
+                return _er('Pakai: git remote %s nama https://host/pemilik/repo' % sub)
+    if s == 'add' and (not pos or any(p in ('.', '*', ':/') for p in pos) or any(x in args for x in ('-A', '--all', '-u', '--update'))):
+        code, o = _cap_run(uid, cwd, [gb] + cfg + ['ls-files', '-o', '--exclude-standard'], env)
+        sec = [x for x in o.split('\n') if x and SEC_RE.search(x)]
+        if code == 0 and sec:
+            return _er('git add ditolak: ada berkas rahasia yang belum diabaikan: %s. Tambahkan ke .gitignore atau add berkas satu per satu.' % ', '.join(sec[:5]))
+    if s == 'commit' and any(re.match(r'^-[A-Za-z]*a[A-Za-z]*$', x) or x == '--all' for x in args):
+        code, o = _cap_run(uid, cwd, [gb] + cfg + ['ls-files', '-m'], env)
+        sec = [x for x in o.split('\n') if x and SEC_RE.search(x)]
+        if sec:
+            return _er('git commit -a ditolak: berkas rahasia terlacak berubah: %s' % ', '.join(sec[:5]))
+    tmo = 120 if s in ('pull', 'fetch', 'push') else 30
+    return _fg(uid, cwd, [gb] + cfg + [s] + args, tmo, env)
+
+
+HELP = HELP + '\n' + HELP_AGENT
+
+
 def exec_line(uid, cwd, line, user):
     try:
         a = shlex.split(line)
@@ -1397,7 +1945,7 @@ def exec_line(uid, cwd, line, user):
             if not _quota_ok(uid):
                 return 'Kuota disk habis', cwd, False
             _audit(uid, 'pip', line)
-            return _fg(uid, cwd, [py, '-m', 'pip', 'install', '--no-cache-dir', '--disable-pip-version-check', '--target', tg] + args, 240), cwd, False
+            return _fg(uid, cwd, [py, '-m', 'pip', 'install', '--no-cache-dir', '--disable-pip-version-check', '--target', tg] + (['--only-binary=:all:'] if getattr(_TL, 'agent', False) else []) + args, 240), cwd, False
         if r and r[0] in ('list', 'freeze'):
             return _fg(uid, cwd, [py, '-m', 'pip', 'list', '--disable-pip-version-check', '--path', tg], 60), cwd, False
         return 'Pakai: pip install ... | pip list. Hapus paket: rm -r .pylibs/<nama>', cwd, False
@@ -1412,10 +1960,217 @@ def exec_line(uid, cwd, line, user):
             if not _quota_ok(uid):
                 return 'Kuota disk habis', cwd, False
             _audit(uid, 'npm', line)
-            return _fg(uid, cwd, [nb, 'install', '--no-audit', '--no-fund'] + pk, 300), cwd, False
+            return _fg(uid, cwd, [nb, 'install', '--no-audit', '--no-fund'] + (['--ignore-scripts'] if getattr(_TL, 'agent', False) else []) + pk, 300), cwd, False
         if r and r[0] in ('ls', 'list'):
             return _fg(uid, cwd, [nb, 'ls', '--depth=0'], 60), cwd, False
-        return 'Pakai: npm install [paket...] | npm ls. Menjalankan: host start npm start', cwd, False
+        if r and r[0] == 'ci':
+            _audit(uid, 'npm', line)
+            return _fg(uid, cwd, [nb, 'ci', '--no-audit', '--no-fund'] + (['--ignore-scripts'] if getattr(_TL, 'agent', False) else []), 300), cwd, False
+        if r and r[0] == 'test' and len(r) == 1:
+            _audit(uid, 'npm', line)
+            return _fg(uid, cwd, [nb, 'test'], 180), cwd, False
+        if r and r[0] in ('run', 'run-script') and len(r) == 2 and re.match(r'^[A-Za-z0-9:_-]{1,60}$', r[1]):
+            _audit(uid, 'npm', line)
+            return _fg(uid, cwd, [nb, 'run', r[1]], 180), cwd, False
+        return 'Pakai: npm install [paket...] | npm ci | npm ls | npm test | npm run NAMA. Server berjalan lama: host start npm start', cwd, False
+    if c == 'grep':
+        try:
+            opts, pat, paths = _grep_args(r)
+        except ValueError as ex:
+            return _er(str(ex)), cwd, False
+        if len(pat) > 300 or '\x00' in pat:
+            return _er('grep: pola terlalu panjang'), cwd, False
+        gb = shutil.which('grep')
+        if not gb:
+            return _er('grep tidak ada di server.'), cwd, False
+        cw = _safe(uid, cwd)
+        rels = []
+        for p in (paths or ['.']):
+            f = _safe(uid, _vp(cwd, p))
+            if not f or not os.path.exists(f) or os.path.relpath(f, cw).startswith('..'):
+                return _er('grep: path tidak valid atau di luar folder aktif: %s' % p[:60]), cwd, False
+            rels.append(os.path.relpath(f, cw))
+        if not paths and not any('r' in o[1:] for o in opts if o.startswith('-') and not o.startswith('--')):
+            opts = ['-r'] + opts
+        ex = ['--exclude-dir=' + d for d in sorted(_WALK_SKIP)] + ['--exclude=.env*', '--exclude=*.pem', '--exclude=*.key', '--exclude=id_rsa*', '--exclude=id_ed25519*', '--exclude=.npmrc', '--exclude=.netrc', '--exclude=.pypirc', '--exclude=.git-credentials', '--exclude=credentials*', '--exclude=secrets*']
+        out = _fg(uid, cwd, [gb, '-I'] + ex + opts + ['-e', pat, '--'] + rels, 20)
+        if out.strip() == '[kode keluar 1]':
+            out = '(tidak ada hasil)'
+        elif out.endswith('\n[kode keluar 1]'):
+            out = out[:-len('\n[kode keluar 1]')]
+        return out, cwd, False
+    if c == 'find':
+        rr, path, name, ci, typ, md = list(r), '.', None, False, None, 8
+        if rr and not _flag(rr[0]):
+            path = rr.pop(0)
+        try:
+            while rr:
+                k = rr.pop(0)
+                if k in ('-name', '-iname') and rr:
+                    name, ci = rr.pop(0), k == '-iname'
+                elif k == '-type' and rr:
+                    typ = rr.pop(0)
+                    if typ not in ('f', 'd'):
+                        raise ValueError('find: -type hanya f atau d')
+                elif k == '-maxdepth' and rr:
+                    md = max(1, min(int(rr.pop(0)), 8))
+                else:
+                    raise ValueError('find: opsi tidak didukung: %s (pakai -name -iname -type -maxdepth)' % k[:20])
+        except ValueError as ex:
+            return _er(str(ex)), cwd, False
+        cw = _safe(uid, cwd)
+        base = _safe(uid, _vp(cwd, path))
+        if not base or not os.path.isdir(base) or os.path.relpath(base, cw).startswith('..'):
+            return _er('find: folder tidak valid'), cwd, False
+        out, b0 = [], base.rstrip(os.sep).count(os.sep)
+        for rt, ds, fs in os.walk(base, followlinks=False):
+            ds[:] = sorted(d for d in ds if d not in _WALK_SKIP and not os.path.islink(os.path.join(rt, d)))
+            dep = rt.count(os.sep) - b0 + 1
+            ents = ([(d, 'd') for d in ds] if typ in (None, 'd') else []) + ([(f, 'f') for f in sorted(fs) if not os.path.islink(os.path.join(rt, f))] if typ in (None, 'f') else [])
+            for nm, tp in ents:
+                if SEC_RE.search(nm):
+                    continue
+                if name and not fnmatch.fnmatch(nm.lower() if ci else nm, name.lower() if ci else name):
+                    continue
+                out.append(os.path.relpath(os.path.join(rt, nm), cw))
+            if dep >= md:
+                ds[:] = []
+            if len(out) >= 500:
+                out.append('…(dipotong di 500 hasil)')
+                break
+        return '\n'.join(out) or '(tidak ada hasil)', cwd, False
+    if c in ('symbol', 'refs'):
+        if not r or not re.match(r'^[A-Za-z_$][\w$]{0,80}$', r[0]) or len(r) > 2:
+            return _er('Pakai: %s NAMA [folder_atau_berkas]' % c), cwd, False
+        n = re.escape(r[0])
+        if c == 'refs':
+            rx = re.compile(r'(?<![\w$])' + n + r'(?![\w$])')
+        else:
+            rx = re.compile(r'\b(?:def|class|function|func|fn|interface|enum|struct|trait|type|const|let|var|val)\s+(?:async\s+)?\*?' + n + r'(?![\w$])|(?<![\w$.])' + n + r'\s*[:=]\s*(?:async\s*)?(?:function\b|\(|\w+\s*=>)|^\s*(?:async\s+|static\s+|public\s+|private\s+)*' + n + r'\s*\([^)]*\)\s*\{')
+        return _scan(uid, cwd, r[0], r[1] if len(r) > 1 else '.', rx), cwd, False
+    if c == 'fetch':
+        u = [x for x in r if not x.startswith('--')]
+        if len(u) != 1:
+            return _er('Pakai: fetch URL [--raw]'), cwd, False
+        _audit(uid, 'fetch', u[0][:200])
+        return _http_get(uid, u[0], '--raw' in r), cwd, False
+    if c == 'git':
+        _audit(uid, 'git', line)
+        return _git(uid, cwd, r, user), cwd, False
+    if c == 'check':
+        fs = [t for t in r if not _flag(t)][:20]
+        if not fs:
+            return _er('Pakai: check berkas.js|berkas.py|berkas.json ...'), cwd, False
+        cw = _safe(uid, cwd)
+        outs, bad = [], 0
+        for t in fs:
+            f = _safe(uid, _vp(cwd, t))
+            if not f or not os.path.isfile(f) or os.path.relpath(f, cw).startswith('..'):
+                outs.append('GAGAL %s: tidak ditemukan atau di luar folder aktif' % t[:60])
+                bad += 1
+                continue
+            rel, ext = os.path.relpath(f, cw), os.path.splitext(f)[1].lower()
+            if ext in ('.js', '.mjs', '.cjs'):
+                nb = shutil.which('node')
+                code, o = _cap_run(uid, cwd, [nb, '--check', rel], None, 20) if nb else (1, 'node tidak ada di server')
+            elif ext == '.py':
+                py = shutil.which('python3')
+                code, o = _cap_run(uid, cwd, [py, '-c', 'import sys;compile(open(sys.argv[1],encoding="utf-8").read(),sys.argv[1],"exec")', rel], None, 20) if py else (1, 'python3 tidak ada di server')
+            elif ext == '.json':
+                try:
+                    json.load(open(f, encoding='utf-8'))
+                    code, o = 0, ''
+                except Exception as ex:
+                    code, o = 1, str(ex)
+            else:
+                outs.append('lewati %s: tidak ada pemeriksa bawaan untuk %s' % (rel, ext or 'jenis ini'))
+                continue
+            if code == 0:
+                outs.append('ok %s' % rel)
+            else:
+                bad += 1
+                outs.append('GAGAL %s\n%s' % (rel, _cap(o, 3000).strip()))
+        return '\n'.join(outs) + ('\n[kode keluar 1]' if bad else ''), cwd, False
+    if c == 'fmt':
+        chk = '--check' in r
+        fs = [t for t in r if not _flag(t)][:20]
+        if not fs:
+            return _er('Pakai: fmt [--check] berkas...'), cwd, False
+        cw = _safe(uid, cwd)
+        outs, bad = [], 0
+        for t in fs:
+            f = _safe(uid, _vp(cwd, t))
+            if not f or not os.path.isfile(f) or os.path.relpath(f, cw).startswith('..'):
+                outs.append('GAGAL %s: tidak ditemukan atau di luar folder aktif' % t[:60])
+                bad += 1
+                continue
+            rel, ext = os.path.relpath(f, cw), os.path.splitext(f)[1].lower()
+            if ext == '.py':
+                py = shutil.which('python3')
+                code, o = _cap_run(uid, cwd, [py, '-m', 'black', '--check' if chk else '-q', rel], None, 60) if py else (1, 'python3 tidak ada')
+                if 'No module named' in o:
+                    code, o = 1, 'black belum terpasang. Pasang: pip install black'
+            elif ext == '.json':
+                try:
+                    src = open(f, encoding='utf-8').read()
+                    new = json.dumps(json.loads(src), indent=2, ensure_ascii=False) + '\n'
+                    code, o = (0, '') if new == src else ((1, 'perlu diformat') if chk else (0, ''))
+                    if new != src and not chk:
+                        open(f, 'w', encoding='utf-8').write(new)
+                except Exception as ex:
+                    code, o = 1, str(ex)
+            elif ext in ('.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.css', '.scss', '.html', '.md', '.yml', '.yaml'):
+                pb = os.path.join(cw, 'node_modules', '.bin', 'prettier')
+                if not os.path.isfile(pb):
+                    code, o = 1, 'prettier belum terpasang. Pasang: npm install prettier'
+                else:
+                    code, o = _cap_run(uid, cwd, [pb, '--check' if chk else '--write', rel], None, 60)
+            else:
+                outs.append('lewati %s: formatter untuk %s tidak ada' % (rel, ext or 'jenis ini'))
+                continue
+            if code == 0:
+                outs.append('ok %s' % rel)
+            else:
+                bad += 1
+                outs.append('GAGAL %s\n%s' % (rel, _cap(o, 2000).strip()))
+        _D.pop(('u', uid), None)
+        return '\n'.join(outs) + ('\n[kode keluar 1]' if bad else ''), cwd, False
+    if c == 'npx':
+        a2 = [x for x in r if x != '--no-install']
+        if not a2 or a2[0] not in NPX_OK:
+            return _er('npx: hanya program terpasang lokal: %s' % ', '.join(NPX_OK)), cwd, False
+        cw = _safe(uid, cwd)
+        b = os.path.join(cw, 'node_modules', '.bin', a2[0])
+        if not os.path.isfile(b):
+            return _er('%s belum terpasang. Pasang: npm install %s' % (a2[0], a2[0])), cwd, False
+        _audit(uid, 'npx', line)
+        return _fg(uid, cwd, [b] + a2[1:], 120), cwd, False
+    if c == 'test':
+        cw = _safe(uid, cwd)
+        nb, py = shutil.which('npm'), shutil.which('python3')
+        pj = os.path.join(cw, 'package.json')
+        if nb and os.path.isfile(pj):
+            try:
+                sc = (json.load(open(pj, encoding='utf-8')).get('scripts') or {}).get('test') or ''
+            except Exception:
+                sc = ''
+            if sc and 'no test specified' not in sc:
+                _audit(uid, 'test', line)
+                return _fg(uid, cwd, [nb, 'test'], 180), cwd, False
+        if not py:
+            return _er('Tidak ada tes npm dan python3 tidak ada di server.'), cwd, False
+        tg = [x for x in r if not _flag(x)][:1]
+        rel = []
+        if tg:
+            f = _safe(uid, _vp(cwd, tg[0]))
+            if not f or not os.path.exists(f) or os.path.relpath(f, cw).startswith('..'):
+                return _er('test: path tidak valid atau di luar folder aktif'), cwd, False
+            rel = [os.path.relpath(f, cw)]
+        _audit(uid, 'test', line)
+        code, _o = _cap_run(uid, cwd, [py, '-c', 'import pytest'], None, 20)
+        if code == 0:
+            return _fg(uid, cwd, [py, '-m', 'pytest', '-q'] + rel, 180), cwd, False
+        return _fg(uid, cwd, [py, '-m', 'unittest', 'discover', '-v'], 180), cwd, False
     return '%s: perintah tidak dikenal. Ketik help' % c, cwd, False
 
 
@@ -1475,7 +2230,7 @@ def attach(bp, user_fn, err):
         if not _rl(u['id'], 'caps', 20, 60):
             return err('Terlalu banyak permintaan.', 429)
         s = _state()
-        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'), pty=_pty_state())
+        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'), pty=_pty_state(), policy=_policy(), labels=POL_LBL, agent_exec=_agent_exec_ok(), tools={t: bool(shutil.which(t)) for t in ('git', 'grep', 'node', 'npm', 'python3')})
 
     @bp.route('/api/host/enable', methods=['POST'])
     @auth(False, 'ctl', 10, 60)
@@ -1497,6 +2252,19 @@ def attach(bp, user_fn, err):
         _audit(u['id'], 'disable', 'stop %d' % n)
         return jsonify(ok=True, message='Hosting dimatikan. %d program dihentikan.' % n)
 
+    @bp.route('/api/host/policy', methods=['GET', 'PUT'])
+    @auth(False, 'ctl', 30, 60)
+    def h_policy(u):
+        if request.method == 'PUT':
+            d = request.get_json(silent=True) or {}
+            cur = {} if d.get('reset') else dict(_state().get('policy') or {})
+            for k, v in (d.get('policy') or {}).items():
+                if k in POL_DEF and v in ('ok', 'ask', 'no'):
+                    cur[k] = v
+            _setstate(policy=cur)
+            _audit(u['id'], 'policy', json.dumps(cur))
+        return jsonify(policy=_policy(), labels=POL_LBL, defaults=POL_DEF)
+
     @bp.route('/api/host/presence', methods=['POST'])
     @auth(True, 'pres', 30, 60)
     def h_presence(u):
@@ -1516,12 +2284,24 @@ def attach(bp, user_fn, err):
         cwd = str(d.get('cwd') or '')
         if _safe(u['id'], cwd) is None:
             cwd = ''
+        ag = bool(d.get('agent'))
+        sd = str(d.get('stdin') or '')[:65536].encode() or None
+        if ag:
+            if not (cwd == 'workspace' or cwd.startswith('workspace/')):
+                cwd = 'workspace'
+            g = _agent_gate(u['id'], cwd, line, bool(d.get('approved')))
+            if g:
+                _audit(u['id'], 'agent-gate', '%s | %s' % (','.join(g['cats']), line[:200]))
+                return jsonify(out=g['msg'], cwd=cwd, clear=False, gate=g)
+        _TL.stdin, _TL.agent = sd, ag
         try:
             out, ncwd, clr = exec_line(u['id'], cwd, line, u)
         except ValueError as ex:
             out, ncwd, clr = str(ex), cwd, False
         except Exception as ex:
             out, ncwd, clr = 'Error: %s' % ex, cwd, False
+        finally:
+            _TL.stdin = _TL.agent = None
         if line.split()[:1] and line.split()[0] == 'host' and 'env' in line.split()[:3] and ' set ' in line:
             line = re.sub(r'(set\s+\S+?=).*', r'\1***', line)
         _audit(u['id'], 'exec', line)
@@ -1535,10 +2315,20 @@ def attach(bp, user_fn, err):
         cwd = str(d.get('cwd') or '')
         if _safe(u['id'], cwd) is None:
             cwd = ''
+        ag = bool(d.get('agent'))
+        sd = str(d.get('stdin') or '')[:65536].encode() or None
+        if ag:
+            if not (cwd == 'workspace' or cwd.startswith('workspace/')):
+                cwd = 'workspace'
+            g = _agent_gate(u['id'], cwd, line, bool(d.get('approved')))
+            if g:
+                _audit(u['id'], 'agent-gate', '%s | %s' % (','.join(g['cats']), line[:200]))
+                return jsonify(out=g['msg'], cwd=cwd, clear=False, gate=g)
         sk, res, uid = _Sink(), {}, u['id']
 
         def work():
             _TL.sk = sk
+            _TL.stdin, _TL.agent = sd, ag
             try:
                 res['r'] = exec_line(uid, cwd, line, u)
             except ValueError as ex:
@@ -1547,12 +2337,13 @@ def attach(bp, user_fn, err):
                 res['r'] = ('Error: %s' % ex, cwd, False)
             finally:
                 _TL.sk = None
+                _TL.stdin = _TL.agent = None
                 sk.q.put(None)
 
         al = line
         if al.split()[:1] and al.split()[0] == 'host' and 'env' in al.split()[:3] and ' set ' in al:
             al = re.sub(r'(set\s+\S+?=).*', r'\1***', al)
-        _audit(uid, 'exec', al)
+        _audit(uid, 'exec', ('[agent] ' if ag else '') + al)
         threading.Thread(target=work, daemon=True).start()
 
         def gen():
