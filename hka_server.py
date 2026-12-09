@@ -260,7 +260,7 @@ def cors(r):
         r.headers['Vary'] = 'Origin'
         r.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
         r.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
-        r.headers['Access-Control-Expose-Headers'] = 'X-Sol-Left'
+        r.headers['Access-Control-Expose-Headers'] = 'X-Sol-Left, X-Job-Status, X-Job-Type, X-Job-Next, X-Job-Done'
     return r
 
 
@@ -389,6 +389,127 @@ def ai_proxy():
             stop.set()
     code = getattr(r, 'status', None) or r.code
     return Response(gen(), status=code, content_type=ctype, headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
+
+
+# ---- job AI latar belakang: model tetap jalan di server walau klien terputus ----
+_JOBS = {}
+_JLOCK = threading.Lock()
+_JTTL = 1800
+
+
+def _job_reap():
+    now = time.time()
+    with _JLOCK:
+        for k in [k for k, j in _JOBS.items() if now - j['ts'] > _JTTL]:
+            _JOBS.pop(k, None)
+
+
+def _job_run(j, r):
+    try:
+        rd = getattr(r, 'read1', None) or r.read
+        while not j['stop'].is_set():
+            c = rd(4096)
+            if not c:
+                break
+            with j['cv']:
+                j['buf'] += c
+                j['cv'].notify_all()
+    except Exception as x:
+        j['err'] = str(x)[:200]
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
+        with j['cv']:
+            j['done'] = True
+            j['cv'].notify_all()
+
+
+def _job_start(j, u, m, hd, data):
+    try:
+        r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=600)
+    except urllib.error.HTTPError as e:
+        r = e
+    except Exception:
+        with j['cv']:
+            j['status'], j['ctype'] = 502, 'application/json'
+            j['buf'] += json.dumps({'error': {'message': 'Relay gagal terhubung ke provider.'}}).encode()
+            j['done'] = True
+            j['cv'].notify_all()
+        return
+    with j['cv']:
+        j['status'] = getattr(r, 'status', None) or r.code
+        j['ctype'] = r.headers.get('Content-Type', 'application/json')
+        j['cv'].notify_all()
+    _job_run(j, r)
+
+
+@bp.route('/api/ai-job', methods=['POST'])
+def ai_job_start():
+    usr = _user()
+    if not usr:
+        return err('Login akun Hka dulu untuk memakai relay AI.', 401)
+    d = request.get_json(silent=True) or {}
+    u = d.get('url') or ''
+    pu = urllib.parse.urlparse(u)
+    m = d.get('method') if d.get('method') in ('GET', 'POST') else 'POST'
+    if pu.scheme != 'https' or not pu.hostname or not _pubhost(pu.hostname):
+        return err('URL provider tidak valid.')
+    hd = {k: str(v) for k, v in (d.get('headers') or {}).items() if k.lower() in _AIH}
+    body = d.get('body')
+    data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
+    _job_reap()
+    with _JLOCK:
+        if sum(1 for j in _JOBS.values() if j['uid'] == usr['id'] and not j['done']) >= 4:
+            return err('Terlalu banyak permintaan AI berjalan sekaligus.', 429)
+        jid = secrets.token_urlsafe(12)
+        j = {'uid': usr['id'], 'ts': time.time(), 'buf': bytearray(), 'cv': threading.Condition(), 'status': None,
+             'ctype': '', 'done': False, 'stop': threading.Event(), 'err': ''}
+        _JOBS[jid] = j
+    threading.Thread(target=_job_start, args=(j, u, m, hd, data), daemon=True).start()
+    return jsonify(id=jid)
+
+
+@bp.route('/api/ai-job/<jid>', methods=['GET'])
+def ai_job_poll(jid):
+    usr = _user()
+    if not usr:
+        return err('Login akun Hka dulu.', 401)
+    j = _JOBS.get(jid)
+    if not j or j['uid'] != usr['id']:
+        return err('Job tidak ditemukan atau sudah kedaluwarsa.', 404)
+    try:
+        off = max(0, int(request.args.get('from') or 0))
+        wait = min(25.0, max(0.0, float(request.args.get('wait') or 20)))
+    except ValueError:
+        off, wait = 0, 20.0
+    end = time.time() + wait
+    with j['cv']:
+        while j['status'] is None or (len(j['buf']) <= off and not j['done']):
+            left = end - time.time()
+            if left <= 0:
+                break
+            j['cv'].wait(left)
+        chunk = bytes(j['buf'][off:off + 262144])
+        nxt = off + len(chunk)
+        done = j['done'] and nxt >= len(j['buf'])
+        st, ct = j['status'] or 0, j['ctype']
+    j['ts'] = time.time()
+    return Response(chunk, status=200, content_type='application/octet-stream', headers={
+        'X-Job-Status': str(st), 'X-Job-Type': ct, 'X-Job-Next': str(nxt), 'X-Job-Done': '1' if done else '0',
+        'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
+
+@bp.route('/api/ai-job/<jid>/cancel', methods=['POST'])
+def ai_job_cancel(jid):
+    usr = _user()
+    j = _JOBS.get(jid)
+    if usr and j and j['uid'] == usr['id']:
+        j['stop'].set()
+        with _JLOCK:
+            _JOBS.pop(jid, None)
+    return jsonify(ok=True)
 
 
 def _sol_left(uid):
@@ -536,7 +657,7 @@ def google():
         if old:
             q('UPDATE hka_users SET gid=? WHERE id=?', (gid, old['id']))
             existed = old
-    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=COALESCE(NULLIF(excluded.email,''),hka_users.email),photo=CASE WHEN COALESCE(hka_users.photo_c,0)=1 THEN hka_users.photo ELSE excluded.photo END',
+    q("INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=COALESCE(NULLIF(excluded.email,''),hka_users.email),photo=CASE WHEN COALESCE(hka_users.photo_c,0)=1 THEN hka_users.photo ELSE excluded.photo END",
       (gid, email, name, photo, int(time.time())))
     u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     if not u['username']:
