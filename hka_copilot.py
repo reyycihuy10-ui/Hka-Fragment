@@ -50,6 +50,30 @@ _SL = threading.Lock()
 BUSY = set()       # uid yang agent Copilot-nya sedang bekerja (dipakai untuk cegah konflik tulis)
 _loop = None
 _client = None
+
+
+class _Log:
+    """Log event agent: klien putus boleh menyambung lagi dari indeks terakhir."""
+    def __init__(self):
+        self.l, self.c = [], threading.Condition()
+
+    def put(self, ev):
+        with self.c:
+            self.l.append(ev)
+            self.c.notify_all()
+
+    def get(self, i, timeout=15):
+        with self.c:
+            if len(self.l) <= i:
+                self.c.wait(timeout)
+            return (True, self.l[i]) if len(self.l) > i else (False, None)
+
+
+def _reset(st):
+    """Runtime mati (mis. kehabisan RAM): buang client + sesi agar request berikutnya spawn ulang."""
+    global _client
+    _client = None
+    st['sess'] = None
 _cl = threading.Lock()
 
 
@@ -111,6 +135,8 @@ async def _get_client():
     if _client is None:
         os.makedirs(COP_HOME, exist_ok=True)
         env = {'PATH': E('PATH', '/usr/bin:/bin'), 'HOME': COP_HOME, 'COPILOT_HOME': COP_HOME, 'LANG': E('LANG', 'C.UTF-8')}
+        if E('HKA_COPILOT_HEAP'):  # opsional, mis. 256 (MB) untuk host RAM kecil
+            env['NODE_OPTIONS'] = '--max-old-space-size=' + E('HKA_COPILOT_HEAP')
         c = CopilotClient(mode='coding-agent', runtime=RuntimeConnection.for_spawned_stdio(env=env),
                           github={'use_logged_in_user': False})
         await c.start()
@@ -390,6 +416,8 @@ async def _turn(uid, st, msg, model):
             elif isinstance(d, ToolExecutionCompleteData):
                 q.put({'t': 'tool_end', 'id': d.tool_call_id, 'ok': bool(d.success)})
             elif isinstance(d, SessionErrorData):
+                if re.search(r'input stream|EPIPE|closed|exited', str(d.message), re.I):
+                    _reset(st)
                 q.put({'t': 'error', 'm': _friendly(d.message, d.status_code)})
             elif isinstance(d, SessionIdleData):
                 done.set()
@@ -403,6 +431,8 @@ async def _turn(uid, st, msg, model):
             q.put({'t': 'error', 'm': 'Timeout %d detik, agent dihentikan.' % TIMEOUT})
     except Exception as ex:
         q.put({'t': 'error', 'm': _friendly(str(ex))})
+        if re.search(r'input stream|EPIPE|closed|exited|not running', str(ex), re.I):
+            _reset(st)
         if re.search(r'auth|token|401|403', str(ex), re.I):
             await _drop(st)
     finally:
@@ -432,6 +462,22 @@ async def _quota(token):
 async def _check(token):
     """Entitlement nyata: sesi tidak dibuat; cukup kuota + daftar model lewat token akun."""
     return await _quota(token)
+
+
+def _sse(q, i):
+    def gen():
+        nonlocal i
+        while True:
+            ok, ev = q.get(i, 15)
+            if not ok:
+                yield ': ping\n\n'
+                continue
+            i += 1
+            if ev is None:
+                break
+            yield 'data: ' + json.dumps(ev, ensure_ascii=False) + '\n\n'
+        yield 'data: [DONE]\n\n'
+    return Response(gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 def attach(bp, user_fn, err):
@@ -606,28 +652,23 @@ def attach(bp, user_fn, err):
         with _SL:
             if st['busy']:
                 return err('Agent masih bekerja.', 409)
-            st['busy'], st['q'], st['calls'] = True, queue.Queue(), 0
+            st['busy'], st['q'], st['calls'] = True, _Log(), 0
             BUSY.add(u['id'])
         model = str(d.get('model') or '')[:80] or MODEL
         q = st['q']
         fut = asyncio.run_coroutine_threadsafe(_turn(u['id'], st, msg, model), _ensure_loop())
         H._audit(u['id'], 'copilot', 'chat')
 
-        def gen():
-            try:
-                while True:
-                    try:
-                        ev = q.get(timeout=15)
-                    except queue.Empty:
-                        yield ': ping\n\n'
-                        continue
-                    if ev is None:
-                        break
-                    yield 'data: ' + json.dumps(ev, ensure_ascii=False) + '\n\n'
-                yield 'data: [DONE]\n\n'
-            finally:
-                if not fut.done():  # klien putus: hentikan agent
-                    s = st['sess']
-                    if s is not None:
-                        asyncio.run_coroutine_threadsafe(s.abort(), _ensure_loop())
-        return Response(gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
+        return _sse(q, 0)
+
+    @bp.get('/api/copilot/stream')
+    @auth
+    def c_stream(u, st):
+        q = st['q']
+        if q is None:
+            return err('Tidak ada sesi berjalan.', 404)
+        try:
+            i = max(0, int(request.args.get('from') or 0))
+        except ValueError:
+            i = 0
+        return _sse(q, i)
