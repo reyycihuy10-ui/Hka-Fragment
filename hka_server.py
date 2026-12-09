@@ -943,4 +943,12 @@ def create_app():
 
 
 if __name__ == '__main__':
-    create_app().run(host='0.0.0.0', port=int(os.environ.get('PORT') or os.environ.get('HKA_PORT') or os.environ.get('SERVER_PORT') or 17751))
+    import time as _t
+    _port = int(os.environ.get('PORT') or os.environ.get('HKA_PORT') or os.environ.get('SERVER_PORT') or 17751)
+    while True:  # exception tak tertangani: log lalu nyalakan ulang, jangan sampai proses mati
+        try:
+            create_app().run(host='0.0.0.0', port=_port, threaded=True, use_reloader=False)
+            break
+        except Exception as _e:
+            print('server crash, nyala ulang:', _e, flush=True)
+            _t.sleep(2)

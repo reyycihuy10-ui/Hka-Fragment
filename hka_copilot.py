@@ -16,7 +16,7 @@ Keamanan:
   - Token GitHub hanya di server (file 0600), tidak pernah dikirim ke browser.
 Dependensi: pip install microsoft-copilot-sdk   (Python >= 3.11)
 """
-import asyncio, glob, json, os, queue, re, shlex, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import asyncio, glob, json, os, queue, re, shlex, shutil, signal, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from functools import wraps
 
 from flask import Response, jsonify, request
@@ -456,6 +456,8 @@ async def _turn(uid, st, msg, model):
                 f.set_result(False)
         BUSY.discard(uid)
         st['busy'] = False
+        global _last
+        _last = time.time()
         q.put(None)
 
 
@@ -490,8 +492,113 @@ def _sse(q, i):
     return Response(gen(), mimetype='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
+# ---------- penjaga memori: yang mati agent, bukan seluruh server ----------
+IDLE_S = int(E('HKA_COPILOT_IDLE', 180) or 180)   # detik tanpa tugas sebelum runtime dimatikan (bebaskan RAM)
+_last = time.time()
+
+
+def _mem():
+    """(terpakai_MB, batas_MB) dari cgroup host; (None, None) bila tidak terbaca."""
+    for cur, lim in (('/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory.max'),
+                     ('/sys/fs/cgroup/memory/memory.usage_in_bytes', '/sys/fs/cgroup/memory/memory.limit_in_bytes')):
+        try:
+            u, l = int(open(cur).read()), open(lim).read().strip()
+            l = None if l == 'max' or int(l) > (1 << 50) else int(l) / 1048576
+            return u / 1048576, l
+        except Exception:
+            pass
+    return None, None
+
+
+def _procs():
+    """{pid: (ppid, rss_bytes)} dari /proc."""
+    out, pg = {}, os.sysconf('SC_PAGE_SIZE')
+    for d in os.listdir('/proc'):
+        if not d.isdigit():
+            continue
+        try:
+            pp = int(open('/proc/%s/stat' % d).read().rsplit(')', 1)[1].split()[1])
+            out[int(d)] = (pp, int(open('/proc/%s/statm' % d).read().split()[1]) * pg)
+        except Exception:
+            pass
+    return out
+
+
+def _subtree(pr, root):
+    ids, todo = [root], [root]
+    while todo:
+        t = todo.pop()
+        for p, (pp, _r) in pr.items():
+            if pp == t and p not in ids:
+                ids.append(p)
+                todo.append(p)
+    return ids
+
+
+def _kill_big():
+    """Matikan anak proses server dengan RAM terbesar (runtime Copilot / skrip). Server induk selamat."""
+    pr, me = _procs(), os.getpid()
+    best, bs = None, 0
+    for p, (pp, _r) in pr.items():
+        if pp == me:
+            sz = sum(pr[x][1] for x in _subtree(pr, p))
+            if sz > bs:
+                best, bs = p, sz
+    if best:
+        for x in reversed(_subtree(pr, best)):
+            try:
+                os.kill(x, signal.SIGKILL)
+            except Exception:
+                pass
+    return bs / 1048576
+
+
+def _stop_all(msg):
+    global _client
+    lp = _ensure_loop()
+    for st in list(_S.values()):
+        if st.get('busy') and st.get('q') is not None:
+            st['q'].put({'t': 'error', 'm': msg})
+        d = st.get('done')
+        if d is not None:
+            lp.call_soon_threadsafe(d.set)
+        st['sess'] = None
+    _client = None
+
+
+def _guard():
+    """Awasi RAM tiap 3 detik. Lewat batas: hentikan agent + bunuh runtime. Menganggur: matikan runtime."""
+    global _client
+    while True:
+        time.sleep(3)
+        try:
+            u, l = _mem()
+            lim = float(E('HKA_COPILOT_MAX_MB') or 0) or (l * 0.8 if l else 0)
+            if u is None:
+                pr = _procs()
+                u = sum(pr[x][1] for x in _subtree(pr, os.getpid()) if x in pr) / 1048576
+            if lim and u > lim and (_client is not None or any(s.get('busy') for s in _S.values())):
+                freed = _kill_big()
+                print('hka_copilot: RAM %.0f MB > batas %.0f MB, runtime dimatikan (%.0f MB)' % (u, lim, freed), flush=True)
+                _stop_all('Memori server hampir habis (%.0f dari %.0f MB). Agent dihentikan agar server tidak mati. Coba tugas lebih kecil, atau naikkan paket.' % (u, lim))
+                continue
+            busy = any(s.get('busy') for s in _S.values())
+            if _client is not None and not busy and time.time() - _last > IDLE_S:
+                c, _client = _client, None
+                for s in _S.values():
+                    s['sess'] = None
+                try:
+                    asyncio.run_coroutine_threadsafe(c.stop(), _ensure_loop()).result(10)
+                except Exception:
+                    _kill_big()
+        except Exception as ex:
+            print('hka_copilot guard:', ex, flush=True)
+
+
 def attach(bp, user_fn, err):
-    _prewarm()
+    if E('HKA_COPILOT_PREWARM') == '1':  # default: unduh runtime lazy, hindari lonjakan RAM/CPU saat start
+        _prewarm()
+    threading.Thread(target=_guard, daemon=True, name='hka-copilot-guard').start()
 
     def auth(f):
         @wraps(f)
@@ -505,6 +612,7 @@ def attach(bp, user_fn, err):
                 return err('Terlalu banyak permintaan. Tunggu sebentar.', 429)
             if SDK_ERR:
                 return err('SDK Copilot tidak tersedia: ' + SDK_ERR, 503)
+            _prewarm()
             st = _load(u['id'])
             st['user'] = u
             return f(u, st, *a, **k)
