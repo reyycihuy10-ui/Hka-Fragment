@@ -12,6 +12,9 @@ Env (boleh di sugaapp.env):
   HKA_FB_AUTH_DOMAIN   mis. proyekmu.firebaseapp.com
   HKA_FB_PROJECT_ID    Firebase project id
   HKA_FB_APP_ID        Firebase web app id
+  HKA_DISCORD_ID       Discord Client ID (Developer Portal > OAuth2)
+  HKA_DISCORD_SECRET   Discord Client Secret
+  HKA_DISCORD_REDIRECT URL callback persis seperti di Discord, mis. https://situsmu.com/hka/api/discord/cb
   HKA_ORIGIN           asal yang boleh memanggil API, pisah koma, default *
                        contoh: https://app.us-central1.suga.run,https://situsmu.com (tanpa path, tanpa / di akhir)
   HKA_SOL_KEY          API key router untuk model trial GPT-6.2 Sol (wajib agar trial jalan)
@@ -91,6 +94,7 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_blobs(uid INTEGER, path TEXT, fid TEXT, size BIGINT, mime TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_dirs(uid INTEGER, path TEXT, PRIMARY KEY(uid,path))')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_links(gid TEXT PRIMARY KEY, uid INTEGER)')
     c.commit()
     for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0'):
         try:
@@ -125,6 +129,7 @@ def _merge_dupes():
                     cur.execute('UPDATE hka_users SET pw_hash=' + ph + ', pw_salt=' + ph + ' WHERE id=' + ph, (o[1], o[2], kid))
                 if not keep[3] and o[3]:
                     cur.execute('UPDATE hka_users SET ai_set=' + ph + ', ai_ts=' + ph + ' WHERE id=' + ph, (o[3], o[4], kid))
+                cur.execute('UPDATE hka_links SET uid=' + ph + ' WHERE uid=' + ph, (kid, oid))
                 cur.execute('DELETE FROM hka_users WHERE id=' + ph, (oid,))
                 src, dst = os.path.join(DATA, str(oid)), os.path.join(DATA, str(kid))
                 if os.path.isdir(src):
@@ -675,6 +680,110 @@ def _default_username(email):
         n += 1
         cand = f'{base}{n}'
     return cand
+
+
+def _stamp(d):
+    b = base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
+    return b + '.' + hmac.new(SECRET, b.encode(), hashlib.sha256).hexdigest()
+
+
+def _unstamp(s):
+    try:
+        b, sig = s.split('.')
+        if not hmac.compare_digest(sig, hmac.new(SECRET, b.encode(), hashlib.sha256).hexdigest()):
+            return None
+        d = json.loads(base64.urlsafe_b64decode(b + '=' * (-len(b) % 4)))
+        return d if d.get('e', 0) > time.time() else None
+    except Exception:
+        return None
+
+
+def _dc_redir():
+    r = os.environ.get('HKA_DISCORD_REDIRECT', '').strip()
+    if r:
+        return r
+    u = re.sub(r'/discord/(start|cb)$', '', request.base_url) + '/discord/cb'
+    if request.headers.get('X-Forwarded-Proto', '').split(',')[0].strip() == 'https':
+        u = re.sub(r'^http://', 'https://', u)
+    return u
+
+
+def _dc_page(o, **d):
+    d['hka'] = 'discord'
+    js = json.dumps(d).replace('<', '\\u003c')
+    return Response('<!doctype html><meta charset=utf-8><title>Discord</title><p style="font:15px sans-serif;padding:24px">Menyelesaikan masuk</p><script>try{opener.postMessage(' + js + ',' + json.dumps(o) + ')}catch(e){}close()</script>', mimetype='text/html')
+
+
+def _dc_http(url, data=None, tok=None):
+    h = {'User-Agent': 'HKA (hka-fragment, 1.0)', 'Accept': 'application/json'}
+    if tok:
+        h['Authorization'] = 'Bearer ' + tok
+    if data is not None:
+        data = urllib.parse.urlencode(data).encode()
+        h['Content-Type'] = 'application/x-www-form-urlencoded'
+    with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=10) as r:
+        return json.load(r)
+
+
+@bp.get('/api/discord/start')
+def discord_start():
+    o = request.args.get('o', '').rstrip('/').lower()
+    p = urllib.parse.urlparse(o)
+    if p.scheme not in ('http', 'https') or not (o in ORIGINS or p.netloc == request.host.lower()):
+        return 'Origin tidak diizinkan. Atur HKA_ORIGIN.', 400
+    cid, sec = os.environ.get('HKA_DISCORD_ID', '').strip(), os.environ.get('HKA_DISCORD_SECRET', '').strip()
+    if not cid or not sec:
+        return _dc_page(o, error='Discord belum diatur di server (HKA_DISCORD_ID dan HKA_DISCORD_SECRET)')
+    qs = urllib.parse.urlencode({'client_id': cid, 'response_type': 'code', 'scope': 'identify email', 'redirect_uri': _dc_redir(),
+                                 'state': _stamp({'o': o, 'e': int(time.time()) + 600, 'n': secrets.token_hex(8)}), 'prompt': 'none'})
+    return Response(status=302, headers={'Location': 'https://discord.com/oauth2/authorize?' + qs})
+
+
+@bp.get('/api/discord/cb')
+def discord_cb():
+    st = _unstamp(request.args.get('state', ''))
+    if not st:
+        return 'Sesi Discord tidak valid atau kedaluwarsa. Tutup jendela ini dan coba lagi.', 400
+    o, code = st['o'], request.args.get('code', '')
+    if request.args.get('error') or not code:
+        return _dc_page(o, error='Masuk dibatalkan')
+    if _limited():
+        return _dc_page(o, error='Terlalu banyak percobaan, coba lagi nanti')
+    try:
+        t = _dc_http('https://discord.com/api/oauth2/token', {'client_id': os.environ.get('HKA_DISCORD_ID', '').strip(), 'client_secret': os.environ.get('HKA_DISCORD_SECRET', '').strip(),
+                                                              'grant_type': 'authorization_code', 'code': code, 'redirect_uri': _dc_redir()})
+        me = _dc_http('https://discord.com/api/users/@me', tok=t['access_token'])
+    except Exception:
+        return _dc_page(o, error='Verifikasi Discord gagal')
+    did = str(me.get('id', ''))
+    if not re.fullmatch(r'\d{5,25}', did):
+        return _dc_page(o, error='Akun Discord tidak valid')
+    gid = 'discord:' + did
+    email = (me.get('email') or '').lower() if me.get('verified') else ''
+    dun = re.sub(r'[^a-z0-9_.]', '', str(me.get('username', '')).lower())
+    name = str(me.get('global_name') or me.get('username') or 'Pengguna')[:60]
+    av = str(me.get('avatar') or '')
+    photo = f'https://cdn.discordapp.com/avatars/{did}/{av}.png?size=256' if re.fullmatch(r'[A-Za-z0-9_]{5,64}', av) else ''
+    sel = 'SELECT ' + COLS + ' FROM hka_users WHERE '
+    u = None
+    lk = q('SELECT uid FROM hka_links WHERE gid=?', (gid,)).fetchone()
+    if lk:
+        u = q(sel + 'id=?', (lk['uid'],)).fetchone()
+    if not u:
+        u = q(sel + 'gid=?', (gid,)).fetchone()
+    if not u and email:
+        u = q(sel + 'lower(email)=? ORDER BY id LIMIT 1', (email,)).fetchone()
+    isnew = not u
+    if isnew:
+        q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?)', (gid, email, name, photo, int(time.time())))
+        u = q(sel + 'gid=?', (gid,)).fetchone()
+        q('UPDATE hka_users SET username=? WHERE id=?', (_default_username(dun or 'discord'), u['id']))
+    q('INSERT INTO hka_links(gid,uid) VALUES(?,?) ON CONFLICT(gid) DO UPDATE SET uid=excluded.uid', (gid, u['id']))
+    q("UPDATE hka_users SET email=COALESCE(NULLIF(email,''),?), photo=CASE WHEN COALESCE(photo_c,0)=1 OR (COALESCE(photo,'')<>'' AND gid<>?) THEN photo ELSE ? END WHERE id=?",
+      (email, gid, photo, u['id']))
+    db().commit()
+    u = q(sel + 'id=?', (u['id'],)).fetchone()
+    return _dc_page(o, token=_sign(u['id']), user=dict(_pub(u), isNew=isnew))
 
 
 @bp.post('/api/login')
