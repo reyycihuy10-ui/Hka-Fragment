@@ -3,7 +3,7 @@
 Jalan sendiri:   python hka_server.py        (port dari HKA_PORT, default 5100)
 Gabung ke app:   from hka_server import bp ; app.register_blueprint(bp)
 
-Daftar: HANYA Google (Firebase Auth). Setelah itu boleh atur username + kata sandi (/api/profile) lalu login lewat /api/login.
+Daftar: HANYA lewat Firebase Auth (Google, GitHub, Apple, atau Microsoft). Setelah itu boleh atur username + kata sandi (/api/profile) lalu login lewat /api/login.
 
 Env (boleh di sugaapp.env):
   DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Kosong = SQLite lokal.
@@ -208,8 +208,11 @@ def err(msg, code=400):
     return jsonify(error=msg), code
 
 
+SOCIAL = ('google.com', 'github.com', 'apple.com', 'microsoft.com')
+
+
 def _google(id_token):
-    """Verifikasi ID token Firebase lewat Google. Balikkan data akun Google atau None."""
+    """Verifikasi ID token Firebase (Google/GitHub/Apple/Microsoft). Balikkan data akun atau None."""
     if not FB_KEY:
         raise RuntimeError('Firebase belum diatur di server (HKA_FB_API_KEY)')
     try:
@@ -228,7 +231,7 @@ def _google(id_token):
     except (urllib.error.URLError, ValueError):
         return None
     u = users[0] if users else None
-    if not u or not any(p.get('providerId') == 'google.com' for p in u.get('providerUserInfo', [])):
+    if not u or not any(p.get('providerId') in SOCIAL for p in u.get('providerUserInfo', [])):
         return None
     return u
 
@@ -522,18 +525,18 @@ def google():
     if not gu:
         return err('Login Google tidak valid', 401)
     email = (gu.get('email') or '').lower()
-    name = (gu.get('displayName') or email.split('@')[0])[:60]
+    name = (gu.get('displayName') or email.split('@')[0] or 'Pengguna')[:60]
     photo = gu.get('photoUrl') or ''
     if not photo.startswith('https://'):
         photo = ''
     gid = gu['localId']
     existed = q('SELECT 1 FROM hka_users WHERE gid=?', (gid,)).fetchone()
-    if not existed and email:
+    if not existed and email and gu.get('emailVerified'):
         old = q('SELECT id FROM hka_users WHERE lower(email)=? ORDER BY id LIMIT 1', (email,)).fetchone()
         if old:
             q('UPDATE hka_users SET gid=? WHERE id=?', (gid, old['id']))
             existed = old
-    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=excluded.email,photo=CASE WHEN COALESCE(hka_users.photo_c,0)=1 THEN hka_users.photo ELSE excluded.photo END',
+    q('INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=COALESCE(NULLIF(excluded.email,''),hka_users.email),photo=CASE WHEN COALESCE(hka_users.photo_c,0)=1 THEN hka_users.photo ELSE excluded.photo END',
       (gid, email, name, photo, int(time.time())))
     u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     if not u['username']:
