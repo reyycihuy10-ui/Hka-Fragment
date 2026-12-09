@@ -567,6 +567,41 @@ html[lang=es] #nv button{font-size:10.5px}
 .aigb.plus{order:1}.aisb{order:2}
 .aib.live:has(.aithink)::after{display:none}
 
+/* AI: bar model, composer, picker */
+.aibar{display:flex;align-items:center;gap:8px;min-width:0}
+.aibar .aip{flex:1;height:44px;padding:0 12px 0 8px;border-radius:14px;background:var(--card)}
+.aibar .aip em{margin-left:auto}
+.aibar .aipill{margin:0;flex:none;width:44px;height:44px;padding:0;justify-content:center;border-radius:14px;border:1px solid var(--hl);background:var(--card);color:var(--t2)}
+.aip,.aipill,.aimod,.aipvc,#aiPkF .aibtn{cursor:pointer}
+.aip:focus-visible,.aipill:focus-visible,.aimod:focus-visible,.aipvc:focus-visible,.aipks:focus-visible,#aiPkF .aibtn:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+.aic{border-radius:20px;background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}
+.aic:focus-within{border-color:var(--pr);box-shadow:none}
+.aiu,.aisb{box-shadow:none}
+.aimn{border-radius:20px;border-color:var(--hs);background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 12px 32px -12px rgba(0,0,0,.5)}
+.aimt button{border-radius:14px}.aimt button:nth-child(1){background:var(--tray);color:var(--t1)}
+.aimr{border-radius:12px}
+.aibk{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(0,0,0,.5)}
+.aisheet{border-radius:20px 20px 0 0;background:var(--card)}
+.aipvc u{box-shadow:none}
+#aiPk .aisheet{max-height:88%}
+.aipks{flex:none;box-sizing:border-box;width:auto;height:42px;margin:0 14px 8px;padding:0 14px;border-radius:12px;border:1px solid var(--hl);background:var(--tray);color:var(--t1);font:15px var(--ui);outline:0}
+.aipks::placeholder{color:var(--t2)}.aipks[hidden]{display:none}
+#aiPkL{flex:1 1 auto;min-height:96px;padding:0 10px 8px;gap:4px}
+#aiPkL .aimod{animation:none;padding:10px 12px;border-radius:12px;border-color:transparent;background:none}
+#aiPkL .aimod.on{background:var(--tray);border-color:var(--hs)}
+#aiPkL .aimod b{font:600 15px var(--ui)}
+#aiPkL .aimod small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+#aiPkL .aimod>.k-ok{animation:none}
+.aipd{flex:none;max-height:38%;overflow:auto;margin:0 14px;padding:12px 0 0;border-top:1px solid var(--hl);display:grid;gap:8px}
+.aipd:empty{display:none}
+.aipdh{display:flex;align-items:center;gap:10px}.aipdh>div{flex:1;min-width:0;display:grid}
+.aipdh b{font:700 16px var(--ui)}.aipdh i{font:12.5px var(--ui);font-style:normal;color:var(--t2)}
+.aipd p{margin:0;font:13.5px/1.45 var(--ui);color:var(--t2)}
+.aipd .aigh{padding:0}
+.aipd code{font:12px var(--mono);color:var(--t1);overflow-wrap:anywhere;background:var(--tray);padding:8px 10px;border-radius:10px}
+.aipf{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px 12px}
+.aipf span{flex:1;min-width:0;font:12.5px var(--ui);color:var(--t2)}
+.aipf:empty{display:none}
 /* kartu AI di Beranda */
 .aic2{order:-1}
 @media(min-width:768px){.trio{grid-template-columns:repeat(4,1fr);gap:20px}.aic2{order:0}}
@@ -872,9 +907,9 @@ html #toast{color:var(--t1)}
 <div class="aif">
 <div class="aichips" role="group" aria-label="Mode"><button class="aichip" data-ai="md" data-mode="chat"><i class="ico k-chat"></i>Obrolan</button><button class="aichip" data-ai="md" data-mode="code"><i class="ico k-code"></i>Coding</button><button class="aichip" data-ai="md" data-mode="proj"><i class="ico k-bag"></i>Proyek</button><button class="aichip" data-ai="md" data-mode="agent"><i class="ico k-code"></i>Agent</button></div><div class="agsel" id="agSel" hidden></div>
 <div class="aiat" id="aiAt" hidden></div>
+<div class="aibar"><button class="aip" id="aiP" aria-label="Ganti model AI" aria-haspopup="dialog"><img class="ail" id="aiPl" alt=""><span><b id="aiPn"></b><i id="aiPm"></i></span><em aria-hidden="true">&#9662;</em></button><button class="aipill" id="aiG" aria-label="Pengaturan AI"><i class="ico k-set"></i></button></div>
 <div class="aicw">
 <div class="aimn" id="aiMn" hidden>
-<div class="aimh"><button class="aip" id="aiP" aria-label="Ganti model AI"><img class="ail" id="aiPl" alt=""><span><b id="aiPn"></b><i id="aiPm"></i></span><em aria-hidden="true">&#9662;</em></button><button class="aipill" id="aiG" aria-label="Pengaturan AI"><i class="ico k-set"></i>Atur</button></div>
 <div class="aimt"><button data-ai="cam"><span data-sv="cam"></span>Kamera</button><button data-ai="pho"><span data-sv="pho"></span>Foto</button><button data-ai="fil"><span data-sv="fil"></span>File</button></div>
 <div class="aimsec">ALAT</div>
 <button class="aimr" data-ai="tsc"><i class="ico k-code"></i><span>Akses kode</span><em id="aiVsc"></em></button>
@@ -888,7 +923,7 @@ html #toast{color:var(--t1)}
 </div>
 <div class="aimore" id="aiMore" hidden><button data-ai="rg"><i class="ico k-rb"></i>Ulangi jawaban</button><button data-ai="dm"><i class="ico k-tr"></i>Hapus pesan</button></div>
 <section id="aiSet" hidden><div class="aih"><button class="ib" data-ai="sc" aria-label="Kembali">←</button><b class="aist">Pengaturan AI</b></div><div class="aisb2" id="aiSb"></div></section>
-<section id="aiPk" hidden><div class="aibk" data-ai="pc"></div><div class="aisheet" role="dialog" aria-label="Pilih model"><div class="aigrab"></div><div class="aishh"><b>Pilih model</b><button class="aibt" data-ai="pc" aria-label="Tutup"><i class="ico k-x"></i></button></div><div class="aipv" id="aiPkV"></div><div class="aimlist" id="aiPkL"></div></div></section><section id="aiSh" hidden><div class="aibk" data-ai="shc"></div><div class="aisheet" role="dialog" aria-label="Panel"><div class="aigrab"></div><div class="aishh"><b id="aiShT"></b><button class="aibt" data-ai="shc" aria-label="Tutup"><i class="ico k-x"></i></button></div><div class="aimlist" id="aiShL"></div><div class="aishf" id="aiShF"></div></div></section>
+<section id="aiPk" hidden><div class="aibk" data-ai="pc"></div><div class="aisheet" role="dialog" aria-label="Pilih model"><div class="aigrab"></div><div class="aishh"><b>Pilih model</b><button class="aibt" data-ai="pc" aria-label="Tutup"><i class="ico k-x"></i></button></div><div class="aipv" id="aiPkV"></div><input class="aipks" id="aiPkQ" type="search" placeholder="Cari model" aria-label="Cari model" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="aimlist" id="aiPkL"></div><div class="aipd" id="aiPkD"></div><div class="aipf" id="aiPkF"></div></div></section><section id="aiSh" hidden><div class="aibk" data-ai="shc"></div><div class="aisheet" role="dialog" aria-label="Panel"><div class="aigrab"></div><div class="aishh"><b id="aiShT"></b><button class="aibt" data-ai="shc" aria-label="Tutup"><i class="ico k-x"></i></button></div><div class="aimlist" id="aiShL"></div><div class="aishf" id="aiShF"></div></div></section>
 </div><div id="toast" role="status" aria-live="polite"></div>
 </div>
 <script>
@@ -1864,9 +1899,20 @@ $('#aiSb').addEventListener('change',e=>{const id=e.target.id;if(id!=='aiWp'&&id
 function aiSet(on){$('#aiSet').hidden=!on;if(on)aiSetR()}
 const aiTier=(p,id)=>(MT[id]&&MT[id][1])||AIT[p]||'';
 const AIRK={trial:0,lock:1,paid:2,free:3},aiRk=t=>t in AIRK?AIRK[t]:4,AIGN=['Trial','Izin khusus','Berbayar','Gratis','Lainnya'];
-function aiPkR(){const p=aiPkS||AI.p,k=AIP[p],cur=aiModel(p);aiPkS=p;
+let aiPkM=null,aiPkQ='';
+function aiPkR(kp){const fr=!aiPkS,p=aiPkS||AI.p,k=AIP[p],cur=aiModel(p);aiPkS=p;if(fr){aiPkM=null;aiPkQ='';$('#aiPkQ').value=''}
 $('#aiPkV').innerHTML=AIO.map(q=>'<button class="aipvc'+(q===p?' on':'')+'" data-ai="pv" data-p="'+q+'"><img class="ail" src="'+AIL[q]+'" alt=""><span>'+E(aiName(q))+'</span>'+(aiReady(q)?'<u></u>':'')+'</button>').join('');
-const L=$('#aiPkL');let lg=-1;L.innerHTML=k.cp?'<button class="aimod'+(p===AI.p?' on':'')+'" data-ai="sm" data-p="copilot" data-m=""><span><b>Copilot Agent</b><small>Model default akun GitHub-mu</small></span>'+(p===AI.p?'<i class="ico k-ok"></i>':'')+'</button>':k.custom?'<div class="aihint" style="padding:6px 8px">Provider kustom: isi Base URL, API key, dan nama model di pengaturan.</div><button class="aibtn pr" data-ai="set2" style="justify-self:start;margin:0 8px">Buka pengaturan</button>':aiList(p).map((id,i)=>[id,i,aiTier(p,id)]).sort((x,y)=>aiRk(x[2])-aiRk(y[2])||x[1]-y[1]).map(([id,_,t],i)=>{const g=TG[t],d=MT[id]||[],on=id===cur&&p===AI.p,r=aiRk(t),hd=r!==lg?(lg=r,'<div class="aigh">'+AIGN[r]+'</div>'):'';return hd+'<button class="aimod'+(on?' on':'')+'" style="animation-delay:'+Math.min(i,10)*28+'ms" data-ai="sm" data-p="'+p+'" data-m="'+E(id)+'"><span><b>'+E(d[0]||id)+'</b>'+(d[0]?'<code>'+E(id)+'</code>':'')+(d[2]?'<small>'+E(d[2])+'</small>':'')+'</span>'+(g?'<em class="aitag '+t+'"><i class="ico '+g[0]+'"></i>'+g[1]+'</em>':'')+(on?'<i class="ico k-ok"></i>':'')+'</button>'}).join('');L.scrollTop=0}
+const L=$('#aiPkL'),st=L.scrollTop;let h='',ds='',fo='';$('#aiPkQ').hidden=!!(k.cp||k.custom);
+if(k.cp)h='<button class="aimod'+(p===AI.p?' on':'')+'" data-ai="sm" data-p="copilot" data-m=""><span><b>Copilot Agent</b><small>Model default akun GitHub-mu</small></span>'+(p===AI.p?'<i class="ico k-ok"></i>':'')+'</button>';
+else if(k.custom)h='<div class="aihint" style="padding:6px 8px">Provider kustom: isi Base URL, API key, dan nama model di pengaturan.</div><button class="aibtn pr" data-ai="set2" style="justify-self:start;margin:0 8px">Buka pengaturan</button>';
+else{const q=aiPkQ.trim().toLowerCase(),nm=id=>(MT[id]&&MT[id][0])||id,tg=t=>{const g=TG[t];return g?'<em class="aitag '+t+'"><i class="ico '+g[0]+'"></i>'+g[1]+'</em>':''};
+const ar=aiList(p).map((id,i)=>[id,i,aiTier(p,id)]).filter(x=>!q||(x[0]+' '+nm(x[0])+' '+((MT[x[0]]||[])[2]||'')).toLowerCase().includes(q)).sort((x,y)=>aiRk(x[2])-aiRk(y[2])||x[1]-y[1]);
+const ids=ar.map(x=>x[0]),sel=ids.includes(aiPkM)?aiPkM:(p===AI.p&&ids.includes(cur)?cur:ids[0]);let lg=-1;
+h=ar.map(([id,_,t])=>{const d=MT[id]||[],r=aiRk(t),hd=r!==lg?(lg=r,'<div class="aigh">'+AIGN[r]+'</div>'):'';return hd+'<button class="aimod'+(id===sel?' on':'')+'" aria-pressed="'+(id===sel)+'" data-ai="pm" data-m="'+E(id)+'"><span><b>'+E(nm(id))+'</b>'+(d[2]?'<small>'+E(d[2])+'</small>':'')+'</span>'+tg(t)+(p===AI.p&&id===cur?'<i class="ico k-ok"></i>':'')+'</button>'}).join('')||'<div class="aihint" style="padding:6px 8px">Model tidak ditemukan.</div>';
+if(sel){const d=MT[sel]||[],isC=p===AI.p&&sel===cur,rd=!!(aiEp(p).b&&(aic(p).key||(p==='openai'&&sel===SOLID)));
+ds='<div class="aipdh"><img class="ail" src="'+AIL[p]+'" alt=""><div><b>'+E(nm(sel))+'</b><i>'+E(aiName(p))+'</i></div>'+tg(aiTier(p,sel))+'</div>'+(d[2]?'<p>'+E(d[2])+'</p>':'')+'<div class="aigh">ID model</div><code>'+E(sel)+'</code>';
+fo='<span>'+(isC?'Sedang digunakan':!rd?'API key belum diisi':'')+'</span><button class="aibtn" data-ai="pc">Batal</button><button class="aibtn pr" data-ai="sm" data-p="'+p+'" data-m="'+E(sel)+'">'+(isC?'Tetap gunakan':rd?'Pakai model ini':'Atur API key')+'</button>'}}
+L.innerHTML=h;$('#aiPkD').innerHTML=ds;$('#aiPkF').innerHTML=fo;L.scrollTop=kp?st:0}
 async function aiLoad(){const p=AI.p,c=aic(p),e=aiEp(p),k=AIP[p];if(!e.b)return aiNote('Isi Base URL dulu',1);if(!k.custom&&!c.key)return aiNote('Simpan API key dulu',1);aiNote('Memuat daftar model\u2026');
 const h={};if(e.f==='a'){if(c.key)h['x-api-key']=c.key;h['anthropic-version']='2023-06-01';h['anthropic-dangerous-direct-browser-access']='true'}else if(c.key)h.Authorization='Bearer '+c.key;
 try{const r=await aiFx(e.b+'/models'+(e.f==='a'?'?limit=100':''),{headers:h});if(!r.ok)throw await aiHttp(r,p);const j=await r.json(),a=(j.data||j.models||[]).map(x=>String(x.id||x.name||'').replace(/^models\//,'')).filter(x=>x&&!/embed|whisper|tts|audio|image|moderation|dall|realtime|transcribe|guard|safeguard|rerank|veo|lyria|imagen|sora|speech|robotics|live|vision-exp|search-preview|computer-use|deep-research/i.test(x));
@@ -1875,6 +1921,7 @@ catch(x){aiNote(x.name==='TypeError'?'Tidak bisa terhubung (CORS atau alamat sal
 function openAi(){if(!AUTH.user){toast('Fitur AI khusus akun. Masuk dulu.');openAuth('in');return}$('#ai').hidden=false;aiHead();aiR();aiBot()}
 $('#aiB').onclick=()=>{$('#ai').hidden=true};
 $('#aiG').onclick=()=>{aiMenu(0);aiSet(1)};
+$('#aiPkQ').oninput=e=>{aiPkQ=e.target.value;aiPkR(1)};$('#aiPk').onkeydown=e=>{if(e.key==='Escape')$('#aiPk').hidden=true};
 $('#aiP').onclick=()=>{aiMenu(0);aiPkS=null;aiPkR();$('#aiPk').hidden=false};
 $('#aiN').onclick=()=>{if(aiBusy)return toast('Tekan Berhenti dulu');aiArch();AQC=null;AIC=[];AT=[];aiAtR();aiCs();aiR();toast('Percakapan baru')};
 $('#aiS').onclick=()=>aiBusy?aiBusy.abort():aiSend();
@@ -1919,6 +1966,7 @@ else if(a==='sc'){aiSet(0);aiHead();aiR()}
 else if(a==='pc')$('#aiPk').hidden=true;
 else if(a==='pk'){aiPkS=null;aiPkR();$('#aiPk').hidden=false}
 else if(a==='pv'){aiPkS=b.dataset.p;aiPkR()}
+else if(a==='pm'){aiPkM=b.dataset.m;aiPkR(1)}
 else if(a==='sm'){const q=b.dataset.p;AI.p=q;aic(q).model=b.dataset.m;aiSv();aiPkS=null;$('#aiPk').hidden=true;aiHead();aiR();if(!aiReady(q)){toast(q==='copilot'?'Hubungkan GitHub dulu':'Isi API key '+aiName(q)+' dulu');aiSet(1)}else{if(!$('#aiSet').hidden)aiSetR();toast('Model: '+b.dataset.m)}}
 else if(a==='set2'){AI.p=aiPkS||AI.p;aiSv();aiPkS=null;$('#aiPk').hidden=true;aiHead();aiR();aiSet(1)}
 else if(a==='plus')aiMenu();
