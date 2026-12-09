@@ -27,6 +27,11 @@ Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
 from flask import Blueprint, Flask, Response, g, jsonify, request, send_file
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
+except Exception:
+    pass
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get('HKA_DB', os.path.join(HERE, 'hka.db'))
@@ -814,4 +819,4 @@ def create_app():
 
 
 if __name__ == '__main__':
-    create_app().run(host='0.0.0.0', port=int(os.environ.get('PORT') or os.environ.get('HKA_PORT') or 5100))
+    create_app().run(host='0.0.0.0', port=int(os.environ.get('PORT') or os.environ.get('HKA_PORT') or os.environ.get('SERVER_PORT') or 5100))

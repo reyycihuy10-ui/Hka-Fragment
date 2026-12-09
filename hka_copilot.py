@@ -10,13 +10,13 @@ Env:
   HKA_COPILOT_MAX_TOOLS batas pemanggilan tool per permintaan (default 60)
 
 Keamanan:
-  - Hanya admin HKA dan hanya bila hosting aktif (sama seperti terminal host).
+  - Hanya admin HKA (HKA_ADMIN). Tidak butuh fitur HKA Host aktif; hka_host.py hanya dipakai sebagai pustaka sandbox.
   - Tools bawaan Copilot (shell/tulis/baca bebas) dimatikan dan semua izin selain tools hka_* ditolak.
   - File hanya lewat hka_host._safe (folder workspace per akun), perintah lewat hka_host.exec_line (terkontrol).
   - Token GitHub hanya di server (file 0600), tidak pernah dikirim ke browser.
 Dependensi: pip install microsoft-copilot-sdk   (Python >= 3.11)
 """
-import asyncio, json, os, queue, re, shlex, shutil, threading, time, urllib.error, urllib.parse, urllib.request
+import asyncio, glob, json, os, queue, re, shlex, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from functools import wraps
 
 from flask import Response, jsonify, request
@@ -31,7 +31,7 @@ MAX_TOOLS = int(E('HKA_COPILOT_MAX_TOOLS', 60) or 60)
 MAX_WRITE = 2 * 1024 * 1024
 AUTH_DIR = os.path.join(H.HOME, '.copilot_auth')
 COP_HOME = os.path.join(H.HOME, '.copilot_home')
-RUN_OK = {'ls', 'cat', 'head', 'tail', 'pwd', 'echo', 'mkdir', 'touch', 'cp', 'mv', 'python', 'python3', 'node', 'date', 'zip', 'unzip'}
+RUN_OK = {'python', 'python3', 'node'}
 GUARD = ('/api/host/file', '/api/host/fsop', '/api/host/sync', '/api/host/upload', '/api/host/exec', '/api/host/exec_stream')
 
 try:
@@ -44,12 +44,46 @@ try:
 except Exception as _e:  # SDK belum terpasang / Python terlalu lama
     SDK_ERR = '%s: %s' % (type(_e).__name__, _e)
 
+RT = {'state': 'idle', 'err': ''}   # runtime Copilot: idle/downloading/ready/error
 _S = {}            # uid -> state
 _SL = threading.Lock()
 BUSY = set()       # uid yang agent Copilot-nya sedang bekerja (dipakai untuk cegah konflik tulis)
 _loop = None
 _client = None
 _cl = threading.Lock()
+
+
+def _rt_ready():
+    return bool(glob.glob(os.path.expanduser('~/.cache/copilot-sdk/cli/*/prebuilds/*/copilot-runtime')))
+
+
+def _prewarm():
+    """Unduh runtime (+-230 MB) di background saat server start, agar permintaan pertama tidak timeout."""
+    if SDK_ERR or RT['state'] in ('downloading', 'ready'):
+        return
+    if _rt_ready():
+        RT['state'] = 'ready'
+        return
+    RT['state'] = 'downloading'
+
+    def go():
+        try:
+            r = subprocess.run([sys.executable, '-m', 'copilot', 'download-runtime'], capture_output=True, text=True, timeout=1200)
+            if r.returncode:
+                RT.update(state='error', err=((r.stderr or r.stdout) or 'gagal')[-300:])
+            else:
+                RT['state'] = 'ready'
+        except Exception as ex:
+            RT.update(state='error', err=str(ex)[:300])
+    threading.Thread(target=go, daemon=True, name='hka-copilot-rt').start()
+
+
+def _rt_block():
+    if RT['state'] == 'downloading':
+        return 'Runtime Copilot sedang diunduh (sekitar 230 MB). Tunggu beberapa menit lalu coba lagi.'
+    if RT['state'] == 'error':
+        return 'Runtime Copilot gagal diunduh: %s' % RT['err']
+    return ''
 
 
 def _st(uid):
@@ -185,7 +219,7 @@ def _tools(uid):
         new: str = Field(description='Teks pengganti')
 
     class R(BaseModel):
-        command: str = Field(description='Satu perintah terminal terkontrol, mis. "python app.py" atau "ls". Tanpa pipe/redirect.')
+        command: str = Field(description='Format: "python app.py [argumen]" atau "node app.js". Tanpa pipe/redirect/-c.')
 
     def guard(fn):
         async def run(params, *a):
@@ -253,12 +287,17 @@ def _tools(uid):
             a = shlex.split(line)
         except ValueError as ex:
             return 'ERROR: sintaks %s' % ex
-        if not a or a[0] not in RUN_OK:
-            return 'ERROR: perintah tidak diizinkan. Boleh: ' + ', '.join(sorted(RUN_OK))
+        if len(a) < 2 or a[0] not in RUN_OK or a[1].startswith('-'):
+            return 'ERROR: format "python file.py [argumen]" atau "node file.js [argumen]". Tanpa -c/-e.'
         if re.search(r'[|;&<>`$]', line):
             return 'ERROR: pipe/redirect/substitusi tidak diizinkan'
+        if H._state().get('halted'):
+            return 'ERROR: dihentikan darurat oleh pemilik (Stop darurat).'
+        f = H._safe(uid, H._vp('workspace', a[1]))
+        if not f or not os.path.isfile(f):
+            return 'ERROR: file tidak ditemukan: %s' % a[1]
         H._audit(uid, 'copilot', 'run ' + line[:200])
-        out, _, _ = H.exec_line(uid, 'workspace', line, st['user'])
+        out = H._fg(uid, 'workspace', H._mkcmd({'cmd': [a[0], os.path.relpath(f, H._safe(uid, 'workspace'))] + a[2:]}), 30)
         return H._cap(out) or '(tanpa output)'
 
     async def t_delete(p, *a):
@@ -291,7 +330,7 @@ def _tools(uid):
             D('hka_write', 'Buat/timpa file di workspace', W, guard(t_write)),
             D('hka_append', 'Tambah teks di akhir file', W, guard(t_append)),
             D('hka_edit', 'Ganti satu kemunculan teks di file', Ed, guard(t_edit)),
-            D('hka_run', 'Jalankan perintah terminal terkontrol di workspace', R, guard(t_run)),
+            D('hka_run', 'Jalankan file Python/Node di workspace, batas 30 detik', R, guard(t_run)),
             D('hka_delete', 'Hapus file/folder (butuh konfirmasi pengguna)', P, t_delete)]
 
 
@@ -396,6 +435,8 @@ async def _check(token):
 
 
 def attach(bp, user_fn, err):
+    _prewarm()
+
     def auth(f):
         @wraps(f)
         def w(*a, **k):
@@ -406,8 +447,6 @@ def attach(bp, user_fn, err):
                 return err('Fitur ini hanya untuk pemilik/admin.', 403)
             if not H._rl(u['id'], 'copilot', 120, 60):
                 return err('Terlalu banyak permintaan. Tunggu sebentar.', 429)
-            if not H._state().get('enabled'):
-                return err('Hosting belum aktif. Aktifkan dulu di terminal host.', 409)
             if SDK_ERR:
                 return err('SDK Copilot tidak tersedia: ' + SDK_ERR, 503)
             st = _load(u['id'])
@@ -464,7 +503,7 @@ def attach(bp, user_fn, err):
     @bp.get('/api/copilot/status')
     @auth
     def c_status(u, st):
-        d = info(st) | {'busy': st['busy'], 'session': st['sid'] or None, 'model': st['model'] or MODEL, 'sdk': True}
+        d = info(st) | {'busy': st['busy'], 'runtime': RT['state'], 'session': st['sid'] or None, 'model': st['model'] or MODEL, 'sdk': True}
         if st['token'] and request.args.get('quota') == '1':
             d['entitlement'] = _call(_check(st['token']), 30)
         return jsonify(d)
@@ -472,6 +511,8 @@ def attach(bp, user_fn, err):
     @bp.post('/api/copilot/session')
     @auth
     def s_new(u, st):
+        if _rt_block():
+            return err(_rt_block(), 503)
         if not st['token']:
             return err('GitHub belum terhubung.', 409)
         if st['busy']:
@@ -514,11 +555,50 @@ def attach(bp, user_fn, err):
         _ensure_loop().call_soon_threadsafe(lambda: f.done() or f.set_result(bool(d.get('ok'))))
         return jsonify(ok=True)
 
+    @bp.post('/api/copilot/sync')
+    @auth
+    def c_sync(u, st):
+        uid = u['id']
+        if uid in BUSY:
+            return err('Copilot Agent sedang bekerja.', 409)
+        d = request.get_json(silent=True) or {}
+        fl, dl = d.get('files') or {}, d.get('delete') or []
+        if not isinstance(fl, dict) or len(fl) > 2000 or not isinstance(dl, list):
+            return err('Data sinkron tidak valid')
+        tot = sum(len(v.encode()) for v in fl.values() if isinstance(v, str))
+        if tot > 30 * H.MB or not H._quota_ok(uid, tot):
+            return err('Terlalu besar atau kuota disk habis', 413)
+        w = sk = 0
+        for rp, c in fl.items():
+            p = H._safe(uid, 'workspace/' + str(rp))
+            if not p or not isinstance(c, str) or len(c) > 2 * H.MB or p == os.path.realpath(H._root(uid)):
+                sk += 1
+                continue
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, 'w', newline='', encoding='utf-8') as f:
+                f.write(c)
+            w += 1
+        for rp in dl[:2000]:
+            p = H._safe(uid, 'workspace/' + str(rp))
+            if p and os.path.isfile(p):
+                os.remove(p)
+        H._D.pop(('u', uid), None)
+        H._audit(uid, 'copilot-sync', 'tulis %d, hapus %d' % (w, len(dl)))
+        return jsonify(ok=True, written=w, skipped=sk)
+
+    @bp.get('/api/copilot/pull')
+    @auth
+    def c_pull(u, st):
+        files, sk = H._pull(u['id'], 'workspace')
+        return jsonify(files=files, skipped=sk)
+
     @bp.post('/api/copilot/chat')
     @auth
     def c_chat(u, st):
         d = request.get_json(silent=True) or {}
         msg = str(d.get('message') or '').strip()[:20000]
+        if _rt_block():
+            return err(_rt_block(), 503)
         if not msg:
             return err('Pesan kosong.', 400)
         if not st['token']:
