@@ -2253,7 +2253,7 @@ if(window.visualViewport){const kb=()=>{const v=visualViewport;H.style.setProper
 
 /* ---------- akun lewat server sendiri ---------- */
 (function(){let tok='';try{tok=localStorage.getItem('hka_tok')||''}catch(e){}
-const base=()=>(window.HKA_API||'/hka/api'),setT=t=>{tok=t||'';try{t?localStorage.setItem('hka_tok',t):localStorage.removeItem('hka_tok')}catch(e){}};
+const base=()=>{let a=(window.HKA_API||'').replace(/\/+$/,'');return a?(/\/api$/.test(a)?a:a.replace(/\/hka$/,'')+'/hka/api'):'/hka/api'},setT=t=>{tok=t||'';try{t?localStorage.setItem('hka_tok',t):localStorage.removeItem('hka_tok')}catch(e){}};
 async function api(m,u,b){let r;try{r=await fetch(base()+u,{method:m,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:b?JSON.stringify(b):undefined})}catch(e){throw Error('no')}
 let j={};try{j=await r.json()}catch(e){if(!r.ok)throw Error('no')}if(!r.ok)throw Error(j.error||'Gagal ('+r.status+')');return j}
 const SYN={};let pt;
