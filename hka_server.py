@@ -1050,6 +1050,11 @@ def create_app():
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
     app.register_blueprint(bp)
     app.add_url_rule('/', 'root', page)
+    try:
+        import hka_legal
+        hka_legal.attach(app)
+    except Exception as _e:
+        print('hka_legal tidak dimuat:', _e)
     return app
 
 
