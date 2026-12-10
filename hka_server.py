@@ -50,14 +50,16 @@ SOL_KEY = os.environ.get('HKA_SOL_KEY', '').strip()
 SOL_BASE = os.environ.get('HKA_SOL_BASE', 'https://router.bangunweb.com/v1').strip().rstrip('/')
 SOL_MODEL = os.environ.get('HKA_SOL_MODEL', 'gpt-6.2-sol').strip()
 SOL_FREE = int(os.environ.get('HKA_SOL_FREE', 5))
-# --- Hka Agent (provider yeta.ai, key cadangan bergantian) ---
-# .env: HKA_AGENT_MODEL=nama-model  HKA_AGENT_KEYS=key1,key2,key3,key4  (atau HKA_AGENT_KEY_1..4)
-#       HKA_AGENT_BASE (default https://platform.yeta.ai/v1)  HKA_AGENT_RPM (batas per key/menit, default 20)
-#       HKA_AGENT_USER_RPM (batas per akun/menit, default 10)  HKA_AGENT_WAIT (maks detik antre, default 45)
-AG_BASE = os.environ.get('HKA_AGENT_BASE', 'https://platform.yeta.ai/v1').strip().rstrip('/')
-AG_MODEL = os.environ.get('HKA_AGENT_MODEL', '').strip()
+# --- Hka Agent (Kilo Gateway, key bergiliran, jumlah key bebas) ---
+# .env: HKA_AGENT_KEYS=key1,key2,key3,...  (pisah koma/spasi/baris baru, jumlah bebas)
+#       atau HKA_AGENT_KEY_1, HKA_AGENT_KEY_2, ... (akhiran apa saja)
+#       opsional: HKA_AGENT_MODEL, HKA_AGENT_BASE, HKA_AGENT_RPM (batas per key/menit, default 20),
+#       HKA_AGENT_USER_RPM (per akun/menit, default 10), HKA_AGENT_WAIT (maks detik antre, default 45)
+AG_BASE = os.environ.get('HKA_AGENT_BASE', 'https://api.kilo.ai/api/gateway').strip().rstrip('/')
+AG_MODEL = os.environ.get('HKA_AGENT_MODEL', 'nvidia/nemotron-3.5-super-vl:free').strip()
 AG_KEYS = []
-for _k in re.split(r'[,\s]+', os.environ.get('HKA_AGENT_KEYS', '')) + [os.environ.get('HKA_AGENT_KEY_%d' % i, '') for i in range(1, 5)]:
+_ag_raw = [os.environ.get('HKA_AGENT_KEYS', '')] + [v for k, v in sorted(os.environ.items()) if k.startswith('HKA_AGENT_KEY_')]
+for _k in re.split(r'[,\s]+', ' '.join(_ag_raw)):
     _k = _k.strip()
     if _k and _k not in AG_KEYS:
         AG_KEYS.append(_k)
@@ -712,7 +714,7 @@ def hka_chat():
     if not u:
         return err('Login akun Hka dulu untuk memakai Hka Agent.', 401)
     if not (AG_KEYS and AG_MODEL):
-        return err('Hka Agent belum diaktifkan di server (isi HKA_AGENT_MODEL dan HKA_AGENT_KEYS di .env).', 503)
+        return err('Hka Agent belum diaktifkan di server (isi HKA_AGENT_KEYS di .env).', 503)
     d = request.get_json(silent=True) or {}
     if not isinstance(d.get('messages'), list):
         return err('Body tidak valid.')
@@ -768,7 +770,7 @@ def hka_chat():
                         qu.put(('h', e.code, raw))   # 400 dsb: salah di permintaan, ganti key tidak membantu
                         return
                     tried.add(i)
-                    if len(tried) >= len(AG_KEYS):
+                    if len(tried) >= min(len(AG_KEYS), 8):
                         qu.put(('h', e.code, raw))
                         return
                     qu.put(('s', 'Key %d dilewati (kode %d), mencoba key lain…' % (i + 1, e.code)))
@@ -778,7 +780,7 @@ def hka_chat():
                     _AG_POOL.penalize(i, 5)
                     tried.add(i)
                     last_err = last_err or 0
-                    if len(tried) >= len(AG_KEYS):
+                    if len(tried) >= min(len(AG_KEYS), 8):
                         qu.put(('x', x))
                         return
                     continue
