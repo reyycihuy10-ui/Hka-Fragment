@@ -50,7 +50,7 @@ SOL_KEY = os.environ.get('HKA_SOL_KEY', '').strip()
 SOL_BASE = os.environ.get('HKA_SOL_BASE', 'https://router.bangunweb.com/v1').strip().rstrip('/')
 SOL_MODEL = os.environ.get('HKA_SOL_MODEL', 'gpt-6.2-sol').strip()
 SOL_FREE = int(os.environ.get('HKA_SOL_FREE', 5))
-# --- Hka Agent (Kilo Gateway, key bergiliran, jumlah key bebas) ---
+# --- HKA Code (Kilo Gateway, key bergiliran, jumlah key bebas) ---
 # .env: HKA_AGENT_KEYS=key1,key2,key3,...  (pisah koma/spasi/baris baru, jumlah bebas)
 #       atau HKA_AGENT_KEY_1, HKA_AGENT_KEY_2, ... (akhiran apa saja)
 #       opsional: HKA_AGENT_MODEL, HKA_AGENT_BASE, HKA_AGENT_RPM (batas per key/menit, default 20),
@@ -712,9 +712,9 @@ def hka_status():
 def hka_chat():
     u = _user()
     if not u:
-        return err('Login akun Hka dulu untuk memakai Hka Agent.', 401)
+        return err('Login akun Hka dulu untuk memakai HKA Code.', 401)
     if not (AG_KEYS and AG_MODEL):
-        return err('Hka Agent belum diaktifkan di server (isi HKA_AGENT_KEYS di .env).', 503)
+        return err('HKA Code belum diaktifkan di server (isi HKA_AGENT_KEYS di .env).', 503)
     d = request.get_json(silent=True) or {}
     if not isinstance(d.get('messages'), list):
         return err('Body tidak valid.')
@@ -795,7 +795,7 @@ def hka_chat():
     def gen():
         t0, shown, last = time.time(), False, b''
         try:
-            yield _sse({'hka': 'Menghubungi Hka Agent…'})
+            yield _sse({'hka': 'Menghubungi HKA Code…'})
             while True:
                 try:
                     it = qu.get(timeout=5)
