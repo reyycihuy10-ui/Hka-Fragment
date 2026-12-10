@@ -159,7 +159,7 @@ Dokumen terkait: [Ketentuan Penggunaan](/terms), [Kebijakan Privasi](/privacy), 
 
 TERMS_BODY = r"""
 ## Persetujuan dan ruang lingkup
-Ketentuan Penggunaan ini mengatur penggunaan HKA Fragment, yaitu editor kode, terminal, penyimpanan berkas, dan Asisten AI berbasis browser, beserta layanan server pendukungnya (selanjutnya "Layanan"). Layanan dikelola oleh {ENTITY}, beralamat di {ADDRESS} (selanjutnya "Pengelola").
+Ketentuan Penggunaan ini mengatur penggunaan HKA Fragment, yaitu editor kode, terminal, penyimpanan berkas, dan Asisten AI berbasis browser, beserta layanan server pendukungnya (selanjutnya "Layanan"). Layanan dikelola oleh {ENTITY} (selanjutnya "Pengelola"). Alamat Pengelola: {ADDRESS}.
 Dengan membuat akun, masuk, atau menggunakan fitur yang memerlukan server, kamu menyatakan telah membaca dan memahami Ketentuan ini, [Kebijakan Privasi](/privacy), [Kebijakan Keamanan](/security), dan [Kebijakan Penggunaan Wajar](/acceptable-use). Bila kamu tidak setuju, hentikan penggunaan Layanan. Memakai editor dalam mode tamu (tanpa masuk) tetap tunduk pada ketentuan yang relevan.
 > Pengelola belum mencantumkan identitas hukum, alamat, dan kontak resmi pada dokumen ini bila penanda berwarna masih terlihat. Dokumen ini baru dapat dianggap resmi setelah penanda tersebut dilengkapi.
 
@@ -238,7 +238,7 @@ Teks resmi dapat diperiksa di [JDIH Komdigi](https://jdih.komdigi.go.id) dan [Pe
 
 PRIVACY_BODY = r"""
 ## Ruang lingkup dan pengendali data
-Kebijakan Privasi ini menjelaskan bagaimana HKA Fragment memproses data pribadi pengguna. Pengendali data pribadi adalah {ENTITY}, {ADDRESS}. Kontak pelindungan data pribadi: {EMAIL_PRIVACY}. Pejabat atau petugas pelindungan data pribadi: {DPO}.
+Kebijakan Privasi ini menjelaskan bagaimana HKA Fragment memproses data pribadi pengguna. Pengendali data pribadi adalah {ENTITY} (alamat: {ADDRESS}). Kontak pelindungan data pribadi: {EMAIL_PRIVACY}. Pejabat atau petugas pelindungan data pribadi: {DPO}.
 Kebijakan ini disusun dari audit kode sumber HKA Fragment versi 0.2. Hal yang tidak dapat dibuktikan dari kode (mis. praktik penyedia hosting) dinyatakan sebagai tidak diketahui atau berupa penanda yang harus dilengkapi Pengelola.
 
 ## Ringkasan
@@ -300,7 +300,7 @@ Aplikasi memakai penyimpanan lokal browser (localStorage) dengan kunci: `hka` (p
 Sebagian pihak ini berada di luar Indonesia. Transfer data pribadi ke luar wilayah Indonesia mengikuti Pasal 56 UU PDP dan peraturan pelaksanaannya. Pengelola wajib memastikan negara tujuan atau perjanjian yang menyertainya memenuhi syarat pelindungan: {TRANSFER}.
 
 ## Hosting, database, dan layanan email
-Data disimpan di database SQLite (bawaan) atau PostgreSQL (bila `DATABASE_URL` diatur), dan berkas besar di disk server, di {HOSTING} lokasi {REGION}. Aplikasi tidak memiliki integrasi pengiriman email; email dari penyedia login hanya dipakai sebagai identitas akun.
+Data disimpan di database SQLite (bawaan) atau PostgreSQL (bila `DATABASE_URL` diatur), dan berkas besar di disk server, di {HOSTING} lokasi {REGION}. Bila lokasi server berada di luar Indonesia (saat ini: {REGION}), penyimpanan data di server tersebut juga merupakan transfer data pribadi ke luar wilayah Indonesia. Aplikasi tidak memiliki integrasi pengiriman email; email dari penyedia login hanya dipakai sebagai identitas akun.
 
 ## Retensi dan penghapusan
 - Tidak ada penghapusan otomatis akun atau berkas. Data akun dan berkas disimpan sampai kamu menghapusnya atau akunmu dihapus atas permintaan.

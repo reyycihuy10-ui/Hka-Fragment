@@ -29,7 +29,7 @@ from flask import Response
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 E = os.environ.get
-UPDATED = '9 Desember 2026'
+UPDATED = '10 Desember 2026'
 VERSION = '0.2'
 
 LABELS = {
@@ -66,6 +66,27 @@ ORDER = [
     ('acceptable-use', '/acceptable-use', 'Kebijakan Penggunaan Wajar'),
 ]
 
+# Nilai bawaan dari pengelola (10 Des 2026). Env HKA_LEGAL_* menimpa nilai ini.
+# Nilai "Belum ada kebijakan" artinya pengelola belum menetapkan kebijakan untuk butir tersebut.
+DEFAULTS = {
+    'ENTITY': 'HKA PRODUCTION',
+    'ADDRESS': 'dirahasiakan demi privasi; hubungi pengelola melalui email kontak',
+    'EMAIL': 'reyycihuy10@gmail.com',
+    'EMAIL_PRIVACY': 'reyycihuy10@gmail.com',
+    'EMAIL_SECURITY': 'reyycihuy10@gmail.com',
+    'EFFECTIVE': '10 Desember 2026',
+    'HOSTING': 'Wispbyte',
+    'REGION': 'Rumania (menurut pengelola; belum diverifikasi)',
+    'NOTIFY': 'pembaruan pada halaman dokumen ini, dengan tanggal pembaruan di bagian atas halaman',
+    'COURT': 'Belum ada kebijakan',
+    'BACKUP': 'Belum ada kebijakan',
+    'PSE': 'Belum ada kebijakan',
+    'DPO': 'Belum ada kebijakan',
+    'BASIS': 'Belum ada kebijakan',
+    'TRANSFER': 'Belum ada kebijakan',
+    'SLA': 'Belum ada kebijakan',
+}
+
 _asset = {}
 
 
@@ -93,7 +114,7 @@ class _Ctx:
 
 
 def _val(key, ctx):
-    v = (E(ENVS[key]) or '').strip()
+    v = (E(ENVS[key]) or DEFAULTS.get(key, '')).strip()
     if v:
         ev = html.escape(v)
         if key.startswith('EMAIL') and '@' in v and ' ' not in v:
@@ -321,7 +342,7 @@ _cache = {}
 
 def _view(slug):
     def v():
-        key = (slug, tuple((E(e) or '') for e in ENVS.values()))
+        key = (slug, tuple((E(e) or '') for e in ENVS.values()), UPDATED)
         if key not in _cache:
             _cache[key] = build(slug)[0]
         r = Response(_cache[key], mimetype='text/html')
