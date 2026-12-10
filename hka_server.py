@@ -649,6 +649,7 @@ class _KeyPool:
         s.k, s.rpm, s.rr, s.lk = keys, rpm, 0, threading.Lock()
         s.hits = [[] for _ in keys]
         s.cool = [0.0] * len(keys)
+        s.err = [''] * len(keys)
 
     def take(s, skip=()):
         """(index, 0) bila ada key siap; (None, detik) bila harus menunggu; (None, None) bila semua sudah dicoba."""
@@ -668,6 +669,13 @@ class _KeyPool:
                     return i, 0
                 soon = ready if soon is None else min(soon, ready)
             return None, soon
+
+    def note(s, i, text):
+        s.err[i] = text
+
+    def why(s):
+        now = time.time()
+        return ' | '.join('key %d: %s' % (i + 1, s.err[i]) for i in range(len(s.k)) if s.err[i] and s.cool[i] > now)
 
     def penalize(s, i, sec):
         with s.lk:
@@ -728,7 +736,8 @@ def hka_chat():
                         qu.put(('h', last_err or 503, b''))
                         return
                     if time.time() - t0 + wt > AG_WAIT:
-                        qu.put(('h', 429, b'{"error":{"message":"Semua key sedang penuh. Coba lagi sebentar."}}'))
+                        _w = _AG_POOL.why()
+                        qu.put(('h', 429, json.dumps({'error': {'message': 'Semua key sedang penuh atau ditolak provider.' + (' Alasan terakhir: ' + _w if _w else '')}}).encode()))
                         return
                     qu.put(('s', 'Antre, menunggu slot key… %d dtk' % (wt + 0.99)))
                     stop.wait(min(wt, 2) + 0.05)
@@ -742,6 +751,13 @@ def hka_chat():
                     ra = e.headers.get('Retry-After') if e.headers else None
                     e.close()
                     last_err = e.code
+                    try:
+                        _j = json.loads(raw)
+                        _e = _j.get('error', _j) if isinstance(_j, dict) else _j
+                        _m = _e.get('message') if isinstance(_e, dict) else _e
+                    except Exception:
+                        _m = None
+                    _AG_POOL.note(i, 'kode %s %s' % (e.code, str(_m or '')[:120]))
                     if e.code in (401, 402, 403):
                         _AG_POOL.penalize(i, 900)
                     elif e.code == 429:
@@ -758,6 +774,7 @@ def hka_chat():
                     qu.put(('s', 'Key %d dilewati (kode %d), mencoba key lain…' % (i + 1, e.code)))
                     continue
                 except Exception as x:
+                    _AG_POOL.note(i, 'tidak terhubung (%s)' % str(x)[:80])
                     _AG_POOL.penalize(i, 5)
                     tried.add(i)
                     last_err = last_err or 0
