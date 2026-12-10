@@ -242,7 +242,12 @@ def _spawn(uid, rel, cols, rows):
     if not sh:
         raise ValueError('shell tidak ada di server')
     env = H._env_for(uid, cw)
-    env.update(TERM='xterm-256color', COLORTERM='truecolor', SHELL=sh, HISTFILE='/dev/null', PS1=PS1, PROMPT_COMMAND=PCMD,
+    try:
+        import hka_perm
+        gc = hka_perm.guard_cmd()
+    except Exception:
+        gc = ''
+    env.update(TERM='xterm-256color', COLORTERM='truecolor', SHELL=sh, HISTFILE='/dev/null', PS1=PS1, PROMPT_COMMAND=PCMD + ('; ' + gc if gc else ''),
                PIP_TARGET=os.path.join(cw, '.pylibs'), PIP_DISABLE_PIP_VERSION_CHECK='1', PIP_NO_CACHE_DIR='1')
     argv = [py, '-c', LAUNCH, sh] + (['--noprofile', '--norc', '-i'] if os.path.basename(sh) == 'bash' else ['-i'])
     a, e = H._wrap(argv, cw, env, True, H._root(uid), tty=True)
@@ -285,6 +290,9 @@ def attach(bp, auth, err):
     def p_open(u):
         if H._state().get('halted'):
             return err('Hosting dihentikan darurat. Aktifkan lagi: host enable', 409)
+        dn = H._pdeny('terminal')
+        if dn:
+            return err(dn, 403)
         st = state()
         if not st['ok']:
             return err(st['why'], 409)
