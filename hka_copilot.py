@@ -192,7 +192,7 @@ async def _get_client():
             conn = mk(url, connection_token=tok) if tok else mk(url)
         else:
             conn = RuntimeConnection.for_spawned_stdio(env=env)
-        c = CopilotClient(mode='coding-agent', runtime=conn, github={'use_logged_in_user': False})
+        c = CopilotClient(mode='coding-agent', connection=conn, github={'use_logged_in_user': False})
         await c.start()
         _client = c
     return _client
