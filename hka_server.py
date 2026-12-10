@@ -826,6 +826,8 @@ def profile():
         pw = str(pw)
         if len(pw) < 8:
             return err('Kata sandi minimal 8 karakter')
+        if not (re.search(r'\d', pw) and re.search(r'[A-Z]', pw) and re.search(r'[a-z]', pw) and re.search(r'[^A-Za-z0-9]', pw)):
+            return err('Kata sandi harus memuat angka, huruf besar, huruf kecil, dan karakter spesial')
         salt = secrets.token_hex(16)
         q('UPDATE hka_users SET pw_salt=?,pw_hash=? WHERE id=?', (salt, _hash(pw, salt), u['id']))
     db().commit()
