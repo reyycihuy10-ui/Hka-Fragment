@@ -432,6 +432,7 @@ def _job_run(j, r):
             c = rd(16384)
             if not c:
                 break
+            j.setdefault('tf', time.time() - j['t0'])
             with j['cv']:
                 j['buf'] += c
                 j['cv'].notify_all()
@@ -445,9 +446,12 @@ def _job_run(j, r):
         with j['cv']:
             j['done'] = True
             j['cv'].notify_all()
+        print('[ai-job] %s pertama %.1fs total %.1fs byte %d' % (j.get('h'), j.get('tf', -1), time.time() - j['t0'], len(j['buf'])), flush=True)
 
 
 def _job_start(j, u, m, hd, data):
+    j['t0'] = time.time()
+    j['h'] = urllib.parse.urlparse(u).hostname
     try:
         r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=600)
     except urllib.error.HTTPError as e:
