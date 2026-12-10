@@ -446,12 +446,20 @@ def _job_run(j, r):
         with j['cv']:
             j['done'] = True
             j['cv'].notify_all()
-        print('[ai-job] %s pertama %.1fs total %.1fs byte %d' % (j.get('h'), j.get('tf', -1), time.time() - j['t0'], len(j['buf'])), flush=True)
+        print('[ai-job] %s header %.1fs pertama %.1fs total %.1fs byte %d' % (j.get('h'), j.get('tc', -1), j.get('tf', -1), time.time() - j['t0'], len(j['buf'])), flush=True)
 
 
 def _job_start(j, u, m, hd, data):
     j['t0'] = time.time()
     j['h'] = urllib.parse.urlparse(u).hostname
+    try:
+        b = json.loads(data) if data else {}
+        ms = b.get('messages') or []
+        sl = sum(len(str(x.get('content', ''))) for x in ms if x.get('role') == 'system') + len(str(b.get('system', '')))
+        pr = ','.join('%s=%s' % (k, v) for k, v in b.items() if k != 'system' and isinstance(v, (int, float, bool, str)) and len(str(v)) < 60)
+        print('[ai-job] req %d byte | msg %d | sys %d huruf | %s' % (len(data or b''), len(ms), sl, pr), flush=True)
+    except Exception:
+        pass
     try:
         r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=600)
     except urllib.error.HTTPError as e:
@@ -463,6 +471,7 @@ def _job_start(j, u, m, hd, data):
             j['done'] = True
             j['cv'].notify_all()
         return
+    j['tc'] = time.time() - j['t0']
     with j['cv']:
         j['status'] = getattr(r, 'status', None) or r.code
         j['ctype'] = r.headers.get('Content-Type', 'application/json')
@@ -1272,6 +1281,10 @@ def create_app():
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
     app.register_blueprint(bp)
     app.add_url_rule('/', 'root', page)
+    def _pg(**_k):
+        return page()
+    for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>')):
+        app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
     try:
         import hka_legal
         hka_legal.attach(app)
