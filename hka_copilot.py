@@ -186,7 +186,9 @@ async def _get_client():
                 url, tok = await _bridge(), None
             mk = getattr(RuntimeConnection, 'for_uri', None) or getattr(RuntimeConnection, 'for_url', None)
             if mk is None:
-                raise RuntimeError('SDK ini tidak punya RuntimeConnection.for_uri; update github-copilot-sdk.')
+                import copilot
+                raise RuntimeError('github-copilot-sdk %s tidak punya RuntimeConnection.for_uri (yang ada: %s). Jalankan: pip install -U github-copilot-sdk'
+                                   % (getattr(copilot, '__version__', '?'), ', '.join(n for n in dir(RuntimeConnection) if not n.startswith('_')) or '-'))
             conn = mk(url, connection_token=tok) if tok else mk(url)
         else:
             conn = RuntimeConnection.for_spawned_stdio(env=env)
