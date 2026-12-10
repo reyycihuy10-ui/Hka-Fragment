@@ -83,6 +83,9 @@ def _rt_ready():
 
 def _prewarm():
     """Unduh runtime (+-230 MB) di background saat server start, agar permintaan pertama tidak timeout."""
+    if REMOTE:
+        RT['state'] = 'ready'
+        return
     if SDK_ERR or RT['state'] in ('downloading', 'ready'):
         return
     if _rt_ready():
@@ -130,6 +133,46 @@ def _call(coro, timeout=60):
     return asyncio.run_coroutine_threadsafe(coro, _ensure_loop()).result(timeout)
 
 
+_BR = {'srv': None}
+
+
+async def _bridge():
+    """Buka TCP lokal 127.0.0.1:<port> yang meneruskan byte ke WS_URL (setelah AUTH). Kembalikan 'host:port' lokal."""
+    port = int(E('HKA_COPILOT_BRIDGE_PORT', 43210) or 43210)
+    if _BR['srv'] is None:
+        import websockets
+        tok = E('HKA_COPILOT_TOKEN')
+
+        async def handle(r, w):
+            try:
+                async with websockets.connect(WS_URL, max_size=None, open_timeout=90, ping_interval=20, ping_timeout=60) as ws:
+                    await ws.send('AUTH ' + tok)
+
+                    async def up():
+                        while True:
+                            d = await r.read(65536)
+                            if not d:
+                                break
+                            await ws.send(d)
+
+                    async def down():
+                        async for m in ws:
+                            w.write(m if isinstance(m, bytes) else m.encode())
+                            await w.drain()
+                    ts = [asyncio.create_task(up()), asyncio.create_task(down())]
+                    try:
+                        await asyncio.wait(ts, return_when=asyncio.FIRST_COMPLETED)
+                    finally:
+                        for t in ts:
+                            t.cancel()
+            except Exception as ex:
+                print('hka_copilot bridge:', ex, flush=True)
+            finally:
+                w.close()
+        _BR['srv'] = await asyncio.start_server(handle, '127.0.0.1', port)
+    return '127.0.0.1:%d' % port
+
+
 async def _get_client():
     global _client
     if _client is None:
@@ -137,8 +180,17 @@ async def _get_client():
         env = {'PATH': E('PATH', '/usr/bin:/bin'), 'HOME': COP_HOME, 'COPILOT_HOME': COP_HOME, 'LANG': E('LANG', 'C.UTF-8')}
         if E('HKA_COPILOT_HEAP'):  # opsional, mis. 256 (MB) untuk host RAM kecil
             env['NODE_OPTIONS'] = '--max-old-space-size=' + E('HKA_COPILOT_HEAP')
-        c = CopilotClient(mode='coding-agent', runtime=RuntimeConnection.for_spawned_stdio(env=env),
-                          github={'use_logged_in_user': False})
+        if REMOTE:
+            tok, url = E('HKA_COPILOT_TOKEN') or None, REMOTE_URL
+            if WS_URL:
+                url, tok = await _bridge(), None
+            mk = getattr(RuntimeConnection, 'for_uri', None) or getattr(RuntimeConnection, 'for_url', None)
+            if mk is None:
+                raise RuntimeError('SDK ini tidak punya RuntimeConnection.for_uri; update github-copilot-sdk.')
+            conn = mk(url, connection_token=tok) if tok else mk(url)
+        else:
+            conn = RuntimeConnection.for_spawned_stdio(env=env)
+        c = CopilotClient(mode='coding-agent', runtime=conn, github={'use_logged_in_user': False})
         await c.start()
         _client = c
     return _client
@@ -395,7 +447,7 @@ async def _session(uid, st, model):
         return st['sess']
     await _drop(st)
     c = await _get_client()
-    s = await c.create_session(model=model, working_directory=_ws(uid, ''), permissions={'on_request': _perm},
+    s = await c.create_session(model=model, working_directory=(E('HKA_COPILOT_REMOTE_CWD') or '/tmp') if REMOTE else _ws(uid, ''), permissions={'on_request': _perm},
                                tools={'available_tools': ['custom:' + n for n in sorted(NAMES)], 'definitions': _tools(uid)}, events={'streaming': True},
                                github={'token': st['token']}, system_message={'mode': 'append', 'content': SYS})
     st['sess'], st['model'], st['sid'] = s, model, getattr(s, 'session_id', '') or ''
@@ -493,6 +545,9 @@ def _sse(q, i):
 
 
 # ---------- penjaga memori: yang mati agent, bukan seluruh server ----------
+REMOTE_URL = E('HKA_COPILOT_URL')            # mis. https://xxx.instabox.sh atau host:4321 -> runtime jalan di mesin lain
+WS_URL = E('HKA_COPILOT_WS')                  # wss://... jembatan WebSocket ke runtime (hka_bridge_server.py)
+REMOTE = bool(REMOTE_URL or WS_URL)
 IDLE_S = int(E('HKA_COPILOT_IDLE', 180) or 180)   # detik tanpa tugas sebelum runtime dimatikan (bebaskan RAM)
 _last = time.time()
 
@@ -577,13 +632,13 @@ def _guard():
             if u is None:
                 pr = _procs()
                 u = sum(pr[x][1] for x in _subtree(pr, os.getpid()) if x in pr) / 1048576
-            if lim and u > lim and (_client is not None or any(s.get('busy') for s in _S.values())):
+            if lim and u > lim and ((_client is not None and not REMOTE) or any(s.get('busy') for s in _S.values())):
                 freed = _kill_big()
                 print('hka_copilot: RAM %.0f MB > batas %.0f MB, runtime dimatikan (%.0f MB)' % (u, lim, freed), flush=True)
                 _stop_all('Memori server hampir habis (%.0f dari %.0f MB). Agent dihentikan agar server tidak mati. Coba tugas lebih kecil, atau naikkan paket.' % (u, lim))
                 continue
             busy = any(s.get('busy') for s in _S.values())
-            if _client is not None and not busy and time.time() - _last > IDLE_S:
+            if _client is not None and not REMOTE and not busy and time.time() - _last > IDLE_S:
                 c, _client = _client, None
                 for s in _S.values():
                     s['sess'] = None
