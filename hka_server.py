@@ -333,7 +333,7 @@ def _pump(r, qu, stop):
     try:
         rd = getattr(r, 'read1', None) or r.read
         while not stop.is_set():
-            c = rd(4096)
+            c = rd(16384)
             if not c:
                 break
             qu.put(('c', c))
@@ -429,7 +429,7 @@ def _job_run(j, r):
     try:
         rd = getattr(r, 'read1', None) or r.read
         while not j['stop'].is_set():
-            c = rd(4096)
+            c = rd(16384)
             if not c:
                 break
             with j['cv']:
