@@ -50,6 +50,20 @@ SOL_KEY = os.environ.get('HKA_SOL_KEY', '').strip()
 SOL_BASE = os.environ.get('HKA_SOL_BASE', 'https://router.bangunweb.com/v1').strip().rstrip('/')
 SOL_MODEL = os.environ.get('HKA_SOL_MODEL', 'gpt-6.2-sol').strip()
 SOL_FREE = int(os.environ.get('HKA_SOL_FREE', 5))
+# --- Hka Agent (provider yeta.ai, key cadangan bergantian) ---
+# .env: HKA_AGENT_MODEL=nama-model  HKA_AGENT_KEYS=key1,key2,key3,key4  (atau HKA_AGENT_KEY_1..4)
+#       HKA_AGENT_BASE (default https://platform.yeta.ai/v1)  HKA_AGENT_RPM (batas per key/menit, default 20)
+#       HKA_AGENT_USER_RPM (batas per akun/menit, default 10)  HKA_AGENT_WAIT (maks detik antre, default 45)
+AG_BASE = os.environ.get('HKA_AGENT_BASE', 'https://platform.yeta.ai/v1').strip().rstrip('/')
+AG_MODEL = os.environ.get('HKA_AGENT_MODEL', '').strip()
+AG_KEYS = []
+for _k in re.split(r'[,\s]+', os.environ.get('HKA_AGENT_KEYS', '')) + [os.environ.get('HKA_AGENT_KEY_%d' % i, '') for i in range(1, 5)]:
+    _k = _k.strip()
+    if _k and _k not in AG_KEYS:
+        AG_KEYS.append(_k)
+AG_RPM = max(1, int(os.environ.get('HKA_AGENT_RPM', 20)))
+AG_URPM = max(1, int(os.environ.get('HKA_AGENT_USER_RPM', 10)))
+AG_WAIT = max(5, int(os.environ.get('HKA_AGENT_WAIT', 45)))
 HOME = '/home/user/'
 
 if URL.startswith('prisma'):
@@ -626,6 +640,191 @@ def sol_chat():
                 pass
     return Response(gen(), mimetype='text/event-stream',
                     headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache', 'X-Sol-Left': str(left)})
+
+
+class _KeyPool:
+    """Key bergiliran (round-robin) + batas RPM per key + jeda (cooldown) bila provider menolak."""
+
+    def __init__(s, keys, rpm):
+        s.k, s.rpm, s.rr, s.lk = keys, rpm, 0, threading.Lock()
+        s.hits = [[] for _ in keys]
+        s.cool = [0.0] * len(keys)
+
+    def take(s, skip=()):
+        """(index, 0) bila ada key siap; (None, detik) bila harus menunggu; (None, None) bila semua sudah dicoba."""
+        with s.lk:
+            now, n, soon = time.time(), len(s.k), None
+            for off in range(n):
+                i = (s.rr + off) % n
+                if i in skip:
+                    continue
+                h = s.hits[i] = [t for t in s.hits[i] if now - t < 60]
+                ready = max(s.cool[i] - now, 0)
+                if len(h) >= s.rpm:
+                    ready = max(ready, 60 - (now - h[0]))
+                if ready <= 0:
+                    h.append(now)
+                    s.rr = (i + 1) % n
+                    return i, 0
+                soon = ready if soon is None else min(soon, ready)
+            return None, soon
+
+    def penalize(s, i, sec):
+        with s.lk:
+            s.cool[i] = max(s.cool[i], time.time() + sec)
+
+
+_AG_POOL = _KeyPool(AG_KEYS, AG_RPM)
+_AG_U, _AG_UL = {}, threading.Lock()
+
+
+def _ag_user_ok(uid):
+    with _AG_UL:
+        now = time.time()
+        h = [t for t in _AG_U.get(uid, []) if now - t < 60]
+        if len(h) >= AG_URPM:
+            _AG_U[uid] = h
+            return int(60 - (now - h[0])) + 1
+        h.append(now)
+        _AG_U[uid] = h
+        return 0
+
+
+@bp.get('/api/hka/status')
+def hka_status():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    return jsonify(enabled=bool(AG_KEYS and AG_MODEL), keys=len(AG_KEYS), rpm=AG_RPM)
+
+
+@bp.post('/api/hka/chat')
+def hka_chat():
+    u = _user()
+    if not u:
+        return err('Login akun Hka dulu untuk memakai Hka Agent.', 401)
+    if not (AG_KEYS and AG_MODEL):
+        return err('Hka Agent belum diaktifkan di server (isi HKA_AGENT_MODEL dan HKA_AGENT_KEYS di .env).', 503)
+    d = request.get_json(silent=True) or {}
+    if not isinstance(d.get('messages'), list):
+        return err('Body tidak valid.')
+    w = _ag_user_ok(u['id'])
+    if w:
+        return err('Terlalu cepat. Tunggu %d detik lalu kirim lagi (batas %d pesan per menit).' % (w, AG_URPM), 429)
+    d['model'] = AG_MODEL   # hanya nama model; isi pesan dan parameter lain tidak diubah
+    d['stream'] = True
+    body = json.dumps(d).encode()
+    if len(body) > 8_000_000:
+        return err('Pesan terlalu besar.', 413)
+    qu, stop, box = queue.Queue(), threading.Event(), {}
+
+    def work():
+        tried, t0, last_err = set(), time.time(), None
+        try:
+            while not stop.is_set():
+                i, wt = _AG_POOL.take(tried)
+                if i is None:
+                    if wt is None:   # semua key sudah dicoba dan gagal
+                        qu.put(('h', last_err or 503, b''))
+                        return
+                    if time.time() - t0 + wt > AG_WAIT:
+                        qu.put(('h', 429, b'{"error":{"message":"Semua key sedang penuh. Coba lagi sebentar."}}'))
+                        return
+                    qu.put(('s', 'Antre, menunggu slot key… %d dtk' % (wt + 0.99)))
+                    stop.wait(min(wt, 2) + 0.05)
+                    continue
+                req = urllib.request.Request(AG_BASE + '/chat/completions', data=body, method='POST',
+                                             headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + AG_KEYS[i]})
+                try:
+                    r = _opener.open(req, timeout=300)
+                except urllib.error.HTTPError as e:
+                    raw = e.read(4000)
+                    ra = e.headers.get('Retry-After') if e.headers else None
+                    e.close()
+                    last_err = e.code
+                    if e.code in (401, 402, 403):
+                        _AG_POOL.penalize(i, 900)
+                    elif e.code == 429:
+                        _AG_POOL.penalize(i, min(max(float(ra), 1), 120) if ra and ra.replace('.', '', 1).isdigit() else 20)
+                    elif e.code in (408, 500, 502, 503, 504):
+                        _AG_POOL.penalize(i, 5)
+                    else:
+                        qu.put(('h', e.code, raw))   # 400 dsb: salah di permintaan, ganti key tidak membantu
+                        return
+                    tried.add(i)
+                    if len(tried) >= len(AG_KEYS):
+                        qu.put(('h', e.code, raw))
+                        return
+                    qu.put(('s', 'Key %d dilewati (kode %d), mencoba key lain…' % (i + 1, e.code)))
+                    continue
+                except Exception as x:
+                    _AG_POOL.penalize(i, 5)
+                    tried.add(i)
+                    last_err = last_err or 0
+                    if len(tried) >= len(AG_KEYS):
+                        qu.put(('x', x))
+                        return
+                    continue
+                box['r'] = r
+                qu.put(('o', None))
+                _pump(r, qu, stop)
+                return
+        except Exception as x:
+            qu.put(('x', x))
+    threading.Thread(target=work, daemon=True).start()
+
+    def gen():
+        t0, shown, last = time.time(), False, b''
+        try:
+            yield _sse({'hka': 'Menghubungi Hka Agent…'})
+            while True:
+                try:
+                    it = qu.get(timeout=5)
+                except queue.Empty:
+                    if shown:
+                        if last[-2:] == b'\n\n' or not last:
+                            yield KA
+                    elif last[-2:] == b'\n\n' or not last:
+                        yield _sse({'hka': 'Model masih berpikir… %d dtk' % (time.time() - t0)})
+                    continue
+                k = it[0]
+                if k == 's':
+                    if not shown:
+                        yield _sse({'hka': it[1]})
+                    continue
+                if k == 'o':
+                    yield _sse({'hka': 'Model mulai berpikir…'})
+                    continue
+                if k == 'c':
+                    last = (last + it[1])[-2:]
+                    if _CONTENT.search(it[1]):
+                        shown = True
+                    yield it[1]
+                    continue
+                if k == 'e':
+                    return
+                msg = 'Server model tidak terjangkau.'
+                if k == 'h':
+                    msg = 'Provider menolak (kode %s).' % it[1]
+                    try:
+                        j = json.loads(it[2])
+                        e = j.get('error', j) if isinstance(j, dict) else j
+                        m = e.get('message') if isinstance(e, dict) else e
+                        if m:
+                            msg += ' ' + str(m)[:240]
+                    except Exception:
+                        pass
+                yield _sse({'error': {'message': msg}})
+                yield b'data: [DONE]\n\n'
+                return
+        finally:
+            stop.set()
+            try:
+                box['r'].close()
+            except Exception:
+                pass
+    return Response(gen(), mimetype='text/event-stream',
+                    headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
 
 
 @bp.get('/health')
