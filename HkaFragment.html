@@ -888,6 +888,34 @@ section#pf{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;o
 }
 .ail,#aiPk .ail,#aiPkL .aimod .ail,#aiPk .aipvc .ail,#aiPk .aipdh .ail{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important;object-fit:contain}
 .ail.mono{filter:var(--icf,none)}
+/* picker: baris tidak melar, header grup sejajar */
+#aiPk #aiPkL{align-content:start;grid-auto-rows:max-content}
+#aiPk #aiPkL .aigh{display:flex;flex-direction:row;align-items:center;gap:8px;flex-wrap:nowrap;padding:14px 8px 2px;min-width:0}
+#aiPk #aiPkL .aigh .ico{flex:none;font-size:16px;color:var(--t2)}
+#aiPk #aiPkL .aigh b{flex:none;font:700 14px var(--ui);color:var(--t1)}
+#aiPk #aiPkL .aigh small{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px var(--ui);color:var(--t2)}
+#aiPk #aiPkL .aico{padding:0 10px 4px;font:700 11px var(--ui);letter-spacing:.1em;text-transform:uppercase;color:var(--t2)}
+#aiPk #aiPkL .aihint{align-self:start}
+/* nama model di bar aksi tidak menempel ke titik tiga */
+.aimo{margin-left:auto;padding-left:14px;flex:0 1 auto;min-width:0}
+.aiacts{min-width:0}.aim{overflow-x:hidden}
+/* kartu berkas hasil agent */
+.agdl{margin:10px 0 2px;border:1px solid var(--hl);border-radius:14px;background:var(--card);overflow:hidden}
+.agdh{padding:10px 14px 6px;font:700 12px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}
+.agdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 14px}.agdr span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:13px var(--mono)}
+.agdb{display:flex;gap:8px;padding:8px 14px 12px}.agdb .aibtn{flex:1 1 0}
+/* lembar model HP: bisa ditarik penuh / setengah / tutup */
+#aiPk .aigrip{display:none}
+@media(max-width:759px){
+#aiPk .aigrip{display:block;flex:none;height:24px;touch-action:none;cursor:grab;position:relative}
+#aiPk .aigrip::after{content:"";position:absolute;left:50%;top:9px;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--t2);opacity:.5}
+#aiPk .aishh{touch-action:none}
+#aiPk .aisheet{height:var(--ph,92%);max-height:92%;transition:height .22s ease}
+#aiPk .aisheet.drag{transition:none}
+#aiPk .aisheet.half .aipd{display:none}
+#aiPk .aipd{max-height:30%}
+}
+
 #aiPkL .aigh{display:grid;gap:0;padding:12px 8px 2px}#aiPkL .aigh small{font:12px var(--ui);color:var(--t2)}
 #aiPkL .aico{padding:8px 8px 2px;font:600 11px var(--ui);letter-spacing:.08em;text-transform:uppercase;color:var(--t2)}
 #aiPkL .aimod.on{border-color:#2fbf71;background:rgba(47,191,113,.1)}#aiPkL .aimod.on b{color:#58e39b}
@@ -1101,7 +1129,7 @@ html #toast{color:var(--t1)}
 <button class="aimr" data-ai="gset"><i class="ico k-set"></i><span>Pengaturan AI</span></button>
 <button class="aimr" data-ai="mem"><i class="ico k-bk2"></i><span>Memori</span><em id="aiVme"></em></button>
 </div>
-<div class="aic"><textarea id="aiI" rows="1" placeholder="Tulis pesan…" aria-label="Pesan"></textarea><button class="aigb plus" id="aiPlus" data-ai="plus" aria-label="Menu tambah" aria-expanded="false"><i class="ico k-plus"></i></button><button class="aip" id="aiP" aria-label="Ganti model AI" aria-haspopup="dialog"><img class="ail" id="aiPl" alt=""><span><b id="aiPn"></b><i id="aiPm"></i></span><em aria-hidden="true">&#9662;</em></button><button type="button" class="aipill" id="aiHm" style="width:auto;padding:0 12px;cursor:pointer" hidden></button><button class="aipill" id="aiG" aria-label="Pengaturan AI"><i class="ico k-set"></i></button><button class="aigb" id="aiMic" data-ai="mic" aria-label="Suara" data-sv="mic"></button><button class="aisb" id="aiS" aria-label="Kirim"><i class="ico k-up"></i></button></div>
+<div class="aic"><textarea id="aiI" rows="1" placeholder="Tulis pesan…" aria-label="Pesan"></textarea><button class="aigb plus" id="aiPlus" data-ai="plus" aria-label="Menu tambah" aria-expanded="false"><i class="ico k-plus"></i></button><button class="aip" id="aiP" aria-label="Ganti model AI" aria-haspopup="dialog"><img class="ail" id="aiPl" alt=""><span><b id="aiPn"></b><i id="aiPm"></i></span></button><button type="button" class="aipill" id="aiHm" style="width:auto;padding:0 12px;cursor:pointer" hidden></button><button class="aipill" id="aiG" aria-label="Pengaturan AI"><i class="ico k-set"></i></button><button class="aigb" id="aiMic" data-ai="mic" aria-label="Suara" data-sv="mic"></button><button class="aisb" id="aiS" aria-label="Kirim"><i class="ico k-up"></i></button></div>
 </div>
 <input type="file" id="aiFc" accept="image/*" capture="environment" hidden><input type="file" id="aiFp" accept="image/*" multiple hidden><input type="file" id="aiFf" multiple hidden>
 </div>
@@ -2550,7 +2578,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('.lgb');if(b)set(
 const go=()=>{document.documentElement.lang=L;walk(document.body);ui();mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:AT})};
 window.HKA_T=tr;window.HKA_LC=()=>L;window.HKA_LANG=()=>L;go()})();
 </script>
-<script src="/hka-app.js?v=1796980000"></script>
+<script src="/hka-app.js?v=1797000001"></script>
 <script>
 (function(){function skip(){try{sessionStorage.setItem('hka_skip','1')}catch(e){}}
 ['aG','aX'].forEach(function(i){var b=document.getElementById(i);b&&b.addEventListener('click',skip)});

@@ -486,11 +486,12 @@ const hkSkP=()=>{const t=hkSk();return t?'\n\n'+t:''};
 const aiSys=p=>{const a=[AILEN,aiLg()],u=(aic(p).sys||'').trim();const pe=(PERS.find(z=>z[0]===AI.persona)||[])[2];if(pe)a.push(pe);if(!AI.memOff){const me=AI.mem||[];a.push((me.length?'Memori tentang pengguna (dari percakapan sebelumnya):\n'+me.map(x=>'- '+x).join('\n')+'\n\n':'')+'Kalau pengguna meminta kamu mengingat sesuatu, atau menyebut fakta atau preferensi tetap tentang dirinya yang berguna untuk percakapan berikutnya, tambahkan di baris terakhir jawabanmu persis seperti ini: [[ingat: isi singkat]]. Jangan simpan kata sandi, API key, atau data sensitif.')}if(u)a.push(u);const x=aiCtx();if(x)a.push(x);if((x||aiTx())&&AI.wr!=='no')a.push(aiPR());if(!AI.sgOff)a.push(AISG);if(aiWsT(p))a.push(AIWS);else if(aiWsNat(p))a.push(AIWN);if(aiEf(p)==='ultracode')a.push(AIUC);const sk=hkSk();if(sk)a.push(sk);return a.join('\n\n')};
 function aiUC(m,f){let t=m.c||'';(m.tx||[]).forEach(x=>{t+='\n\n[Berkas: '+x.n+']\n'+AFN+'\n'+aiCap(x.b,100000)+'\n'+AFN});if(!m.im||!m.im.length)return t||'(lampiran)';t=t||'Tolong lihat lampiran ini.';const im=m.im.map(x=>f==='a'?{type:'image',source:{type:'base64',media_type:x.mt,data:x.b64}}:{type:'image_url',image_url:{url:'data:'+x.mt+';base64,'+x.b64}});return[...im,{type:'text',text:t}]}
 function aiMsgs(p){const f=aiEp(p).f,n=+aic(p).hist||20,a=AIC.filter(m=>m.r==='user'||(m.r==='assistant'&&m.c)).map(m=>({role:m.r,content:m.r==='user'?aiUC(m,f):m.c})),o=[];for(const m of a.slice(-n)){const l=o[o.length-1];if(l&&l.role===m.role&&typeof l.content==='string'&&typeof m.content==='string')l.content+='\n\n'+m.content;else o.push({role:m.role,content:m.content})}while(o.length&&o[0].role!=='user')o.shift();return o}
-async function aiHttp(res,p){let t='';try{t=await res.text()}catch(e){}let m='';try{const j=JSON.parse(t);m=(j.error&&(j.error.message||j.error))||(j[0]&&j[0].error&&j[0].error.message)||j.message||''}catch(e){m=t.slice(0,200)}if(typeof m!=='string')m=JSON.stringify(m);m=m.slice(0,240);const s=res.status;let msg,w=0;
+async function aiHttp(res,p){let t='';try{t=await res.text()}catch(e){}let m='';try{const j=JSON.parse(t);m=(j.error&&(j.error.message||j.error))||(j[0]&&j[0].error&&j[0].error.message)||j.message||''}catch(e){m=/^\s*</.test(t)?'':t.slice(0,200)}if(typeof m!=='string')m=JSON.stringify(m);m=m.slice(0,240);const s=res.status;let msg,w=0;
 if(s===401||s===403)msg='API key ditolak: salah, kedaluwarsa, atau tidak punya izin untuk model ini.';
 else if(s===402){msg='Saldo atau kuota habis.';w=1}
 else if(s===429){msg='Kena rate limit atau kuota/saldo habis.';w=1}
 else if(s===404)msg='Model atau alamat API tidak ditemukan. Cek nama model dan Base URL.';
+else if(s===405)msg='Provider menolak permintaan ini (kode 405). Biasanya model tidak mendukung fitur yang dikirim. Coba Kirim ulang atau ganti model.';
 else if(s>=500)msg='Server provider bermasalah (kode '+s+'). Coba lagi nanti.';
 else msg='Permintaan ditolak (kode '+s+').';
 if(/quota|billing|insufficient|credit|balance|exceeded/i.test(m))w=1;
@@ -503,8 +504,9 @@ const poll=async()=>{for(let k=0;;k++){if(sg&&sg.aborted)throw new DOMException(
 let pend=null;while(!st){const b=await poll();if(b.length)pend=pend?Uint8Array.from([...pend,...b]):b}
 const rs=new ReadableStream({async pull(c){if(pend){c.enqueue(pend);pend=null;return}try{for(;;){if(fin){c.close();return}const b=await poll();if(b.length){c.enqueue(b);return}}}catch(x){c.error(x)}},cancel(){cx()}});
 return new Response(rs,{status:st,headers:{'Content-Type':ty||'application/octet-stream'}})}
-async function aiFx(url,o){const H0=window.HKA;if(AI.bg!==false&&H0&&H0.tok&&H0.tok()&&(o.method||'GET')==='POST'&&typeof o.body==='string'&&!url.startsWith(H0.base())){try{const r=await aiJob(url,o,H0);if(r)return r}catch(x){if(x.name==='AbortError')throw x}}try{if(/integrate\.api\.nvidia\.com/.test(url)&&window.HKA&&window.HKA.tok&&window.HKA.tok())throw new TypeError('cors');return await fetch(url,o)}catch(x){const H=window.HKA;if(x.name==='AbortError'||!H||!H.tok||!H.tok())throw x;let r;try{r=await fetch(H.base()+'/ai-proxy',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+H.tok()},body:JSON.stringify({url,method:o.method||'GET',headers:o.headers||{},body:o.body||null}),signal:o.signal})}catch(y){if(y.name==='AbortError')throw y;const e=Error('Relay server tidak terjangkau ('+(y.message||'gagal')+'). Cek server Hka jalan, sudah di-deploy ulang dengan hka_server.py terbaru, dan HKA_ORIGIN mengizinkan domain ini.');e.relay=1;throw e}
+async function aiFx0(url,o){const H0=window.HKA;if(AI.bg!==false&&H0&&H0.tok&&H0.tok()&&(o.method||'GET')==='POST'&&typeof o.body==='string'&&!url.startsWith(H0.base())){try{const r=await aiJob(url,o,H0);if(r)return r}catch(x){if(x.name==='AbortError')throw x}}try{if(/integrate\.api\.nvidia\.com|api\.kilo\.ai/.test(url)&&window.HKA&&window.HKA.tok&&window.HKA.tok())throw new TypeError('cors');return await fetch(url,o)}catch(x){const H=window.HKA;if(x.name==='AbortError'||!H||!H.tok||!H.tok())throw x;let r;try{r=await fetch(H.base()+'/ai-proxy',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+H.tok()},body:JSON.stringify({url,method:o.method||'GET',headers:o.headers||{},body:o.body||null}),signal:o.signal})}catch(y){if(y.name==='AbortError')throw y;const e=Error('Relay server tidak terjangkau ('+(y.message||'gagal')+'). Cek server Hka jalan, sudah di-deploy ulang dengan hka_server.py terbaru, dan HKA_ORIGIN mengizinkan domain ini.');e.relay=1;throw e}
 if(r.status===404&&/text\/html/.test(r.headers.get('content-type')||'')){const e=Error('Relay belum ada di server. Deploy ulang hka_server.py terbaru.');e.relay=1;throw e}return r}}
+async function aiFx(url,o){const r=await aiFx0(url,o),H=window.HKA;if(r&&r.status===405&&/html/i.test(r.headers.get('content-type')||'')&&H&&H.tok&&H.tok()&&!url.startsWith(H.base())&&(o.method||'GET')==='POST'){try{const q=await fetch(H.base()+'/ai-proxy',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+H.tok()},body:JSON.stringify({url,method:'POST',headers:o.headers||{},body:o.body||null}),signal:o.signal});if(q.ok)return q}catch(x){if(x.name==='AbortError')throw x}}return r}
 const AIEL={none:'None',low:'Low',medium:'Medium',high:'High',xhigh:'XHigh',ultracode:'Ultracode',max:'Max'};
 function aiEfL(p){const m=aiModel(p)||'',k=AIP[p];if(p==='openai'&&/^gpt-6/i.test(m))return['low','medium','high','xhigh'];if(k.custom)return['none','low','medium','high','xhigh','ultracode','max'];
 if(p==='openai')return/^gpt-6(\.[12])?-astra$|^gpt-6\.[12]-sol$/i.test(m)?['low','medium','high','xhigh','ultracode']:/^(gpt-[5-9]|o\d)/i.test(m)?['none','low','medium','high','xhigh','ultracode']:[];
@@ -1042,6 +1044,13 @@ function aiSet(on){$('#aiSet').hidden=!on;if(on)aiSetR()}
 const aiTier=(p,id)=>(MT[id]&&MT[id][1])||AIT[p]||'';
 const AIRK={trial:0,free:1,paid:2,lock:3},aiRk=t=>t in AIRK?AIRK[t]:4,AIGN=['Trial','Gratis','Berbayar','Izin khusus','Lainnya'],AIGS=['Kuota percobaan','Tanpa biaya','Pakai API key dan saldo provider','Khusus akun terverifikasi',''],AIGI=['kp-gft','kp-gft','kp-dia','kp-lck',''];
 let aiPkM=null,aiPkQ='';
+const aiPkSh=$('#aiPk .aisheet');
+function aiPkOpen(){aiPkSh.classList.remove('half','drag');aiPkSh.style.removeProperty('--ph')}
+(function(){const pk=$('#aiPk'),sh=aiPkSh,gr=document.createElement('div');gr.className='aigrip';sh.insertBefore(gr,sh.firstChild);let y0=0,h0=0,on=false;
+const dn=e=>{if(innerWidth>=760||e.target.closest('button'))return;on=true;y0=e.clientY;h0=sh.offsetHeight;sh.classList.add('drag');try{e.currentTarget.setPointerCapture(e.pointerId)}catch(x){}};
+const mv=e=>{if(!on)return;const H=pk.clientHeight;sh.style.setProperty('--ph',Math.max(H*.1,Math.min(H*.92,h0+(y0-e.clientY)))+'px')};
+const up=e=>{if(!on)return;on=false;sh.classList.remove('drag');const H=pk.clientHeight,r=sh.offsetHeight/H;if(r<.3){pk.hidden=true;aiPkS=null;aiPkOpen();return}if(r<.72){sh.classList.add('half');sh.style.setProperty('--ph','50%')}else{sh.classList.remove('half');sh.style.removeProperty('--ph')}};
+[gr,sh.querySelector('.aishh')].forEach(el=>{el.addEventListener('pointerdown',dn);el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)})})();
 function aiPkR(kp){const fr=!aiPkS,p=aiPkS||AI.p,k=AIP[p],cur=aiModel(p);aiPkS=p;if(fr){aiPkM=null;aiPkQ='';$('#aiPkQ').value=''}
 $('#aiPkV').innerHTML=AIO.map(q=>'<button class="aipvc'+(q===p?' on':'')+'" data-ai="pv" data-p="'+q+'"><img class="ail'+(AIM[q]?' mono':'')+'" src="'+AIL[q]+'" alt=""><span>'+E(aiName(q))+'</span>'+(aiReady(q)?'<u></u>':'')+'</button>').join('');
 const L=$('#aiPkL'),st=L.scrollTop;let h='',ds='',fo='';$('#aiPkQ').hidden=!!(k.cp||k.custom);
@@ -1050,7 +1059,7 @@ else if(k.custom)h='<div class="aihint" style="padding:6px 8px">Provider kustom:
 else{const q=aiPkQ.trim().toLowerCase(),nm=id=>(MT[id]&&MT[id][0])||id,tg=t=>{const g=TG[t];return g?'<em class="aitag '+t+'"><i class="ico '+g[0]+'"></i>'+g[1]+'</em>':''};
 const ar=aiList(p).map((id,i)=>[id,i,aiTier(p,id)]).filter(x=>!q||(x[0]+' '+nm(x[0])+' '+((MT[x[0]]||[])[2]||'')).toLowerCase().includes(q)).sort((x,y)=>aiRk(x[2])-aiRk(y[2])||x[1]-y[1]);
 const ids=ar.map(x=>x[0]),sel=ids.includes(aiPkM)?aiPkM:(p===AI.p&&ids.includes(cur)?cur:ids[0]);let lg=-1;
-h=ar.map(([id,_,t])=>{const d=MT[id]||[],r=aiRk(t),hd=r!==lg?(lg=r,'<div class="aigh">'+(AIGI[r]?'<i class="ico '+AIGI[r]+'"></i>':'')+AIGN[r]+(AIGS[r]?'<small>'+AIGS[r]+'</small>':'')+'</div><div class="aico">'+E(k.s)+'</div>'):'';return hd+'<button class="aimod'+(id===sel?' on':'')+'" aria-pressed="'+(id===sel)+'" data-ai="pm" data-m="'+E(id)+'"><img class="ail'+(AIM[p]?' mono':'')+'" src="'+AIL[p]+'" alt=""><span><b>'+E(nm(id))+'</b>'+(d[2]?'<small>'+E(d[2])+'</small>':'')+'</span>'+(SP[id]&&SP[id].c?'<em class="aictx">'+aiK(SP[id].c)+'</em>':'')+(p===AI.p&&id===cur?'<i class="ico kp-ok"></i>':'')+'</button>'}).join('')||'<div class="aihint" style="padding:6px 8px">Model tidak ditemukan.</div>';
+h=ar.map(([id,_,t])=>{const d=MT[id]||[],r=aiRk(t),hd=r!==lg?(lg=r,'<div class="aigh">'+(AIGI[r]?'<i class="ico '+AIGI[r]+'"></i>':'')+'<b>'+AIGN[r]+'</b>'+(AIGS[r]?'<small>'+AIGS[r]+'</small>':'')+'</div><div class="aico">'+E(k.s)+'</div>'):'';return hd+'<button class="aimod'+(id===sel?' on':'')+'" aria-pressed="'+(id===sel)+'" data-ai="pm" data-m="'+E(id)+'"><img class="ail'+(AIM[p]?' mono':'')+'" src="'+AIL[p]+'" alt=""><span><b>'+E(nm(id))+'</b>'+(d[2]?'<small>'+E(d[2])+'</small>':'')+'</span>'+(SP[id]&&SP[id].c?'<em class="aictx">'+aiK(SP[id].c)+'</em>':'')+(p===AI.p&&id===cur?'<i class="ico kp-ok"></i>':'')+'</button>'}).join('')||'<div class="aihint" style="padding:6px 8px">Model tidak ditemukan.</div>';
 if(sel){const d=MT[sel]||[],isC=p===AI.p&&sel===cur,rd=!!(aiEp(p).b&&(aic(p).key||AIP[p].nk||(p==='openai'&&sel===SOLID)));
 const sp=SP[sel]||{},cp=(sp.cap||'').split(',').filter(Boolean),ti=aiTier(p,sel);
 ds='<div class="aipdh"><img class="ail'+(AIM[p]?' mono':'')+'" src="'+AIL[p]+'" alt=""><div><b>'+E(nm(sel))+'</b><i>'+E(k.s)+'</i></div></div>'+(d[2]?'<p>'+E(d[2])+'</p>':'')
@@ -1077,7 +1086,7 @@ function openAi(){if(!AUTH.user){toast('Fitur AI khusus akun. Masuk dulu.');open
 $('#aiB').onclick=()=>{$('#ai').hidden=true};
 $('#aiG').onclick=()=>{aiMenu(0);aiSet(1)};
 $('#aiPkQ').oninput=e=>{aiPkQ=e.target.value;aiPkR(1)};$('#aiPk').onkeydown=e=>{if(e.key==='Escape')$('#aiPk').hidden=true};
-$('#aiP').onclick=()=>{aiMenu(0);aiPkS=null;aiPkR();$('#aiPk').hidden=false};
+$('#aiP').onclick=()=>{aiMenu(0);aiPkS=null;aiPkR();$('#aiPk').hidden=false;aiPkOpen()};
 $('#aiN').onclick=()=>{if(aiBusy)return toast('Tekan Berhenti dulu');aiArch();AQC=null;AIC=[];AT=[];aiAtR();aiCs();aiR();toast('Percakapan baru')};
 $('#aiS').onclick=()=>aiBusy?aiBusy.abort():aiSend();
 const aiAutoC=()=>{if(document.visibilityState!=='visible'||aiBusy||$('#ai').hidden)return;const i=AIC.length-1,l=AIC[i];if(l&&l.r==='err'&&l.net&&!l.ar&&Date.now()-l.t<600000){l.ar=1;AIC.splice(i,1);$('#aiI').value='Lanjutkan persis dari titik terakhir tadi. Jangan mengulang dari awal dan jangan ulangi bagian yang sudah selesai.';aiCs();aiR();aiSend()}};
@@ -1100,6 +1109,7 @@ else if(a==='fvc'||a==='fvd'||a==='fvs'){const v=b.closest('.aifv'),o=v._o;if(a=
 else if(a==='ows'&&b.dataset.oi!=null){const o=AIC[mi].ops&&AIC[mi].ops[oi];if(!o)return;const v=b.closest('.aifv');if(o.st==='applied'&&F[o.p]!=null){go(o.p)}else{const n=o.p.split('/').pop();let p=HOME+'/'+n,i=1;while(F[p]!=null){i++;p=HOME+'/'+n.replace(/(\.[^.]*)$/,'-'+i+'$1')}F[p]=o.b;mk(p);rec=[{p,t:Date.now()},...rec.filter(z=>z.p!==p)].slice(0,8);post();go(p)}if(v)v.remove();$('#ai').hidden=true;toast('Dibuka di Workspace: '+base(o.p))}
 else if(a==='ows'){const f=aiFence(AIC[mi].c).find(z=>z.i===+b.dataset.ci);if(!f)return;const l=(f.inf.trim().split(/[\s:]/)[0]||'').toLowerCase(),ex={javascript:'js',typescript:'ts',python:'py',bash:'sh',shell:'sh',markdown:'md',yaml:'yml'},n=({html:'index',css:'style',js:'script',javascript:'script'}[l]||'berkas')+'.'+(ex[l]||l.replace(/[^a-z0-9]/g,'')||'txt');let p=HOME+'/'+n,i=1;while(F[p]!=null){i++;p=HOME+'/'+n.replace(/(\.[^.]*)$/,'-'+i+'$1')}F[p]=f.body.replace(/\n$/,'');mk(p);rec=[{p,t:Date.now()},...rec.filter(z=>z.p!==p)].slice(0,8);post();go(p);$('#ai').hidden=true;toast('Dibuka di Workspace: '+base(p))}
 else if(a==='ap'){aiApply(AIC[mi],oi);aiCs();aiR()}
+else if(a==='agd'||a==='agz'||a==='ags'){agSend(a,b)}
 else if(a==='agu'){const t=agMap[b.dataset.t],q=t&&t.ops[+b.dataset.o];if(!q)return toast('Tidak bisa diurungkan lagi');aiUndo({ops:[q]},0);t.h=agR(t);AIC.forEach(z=>{if(z.ag)z.ag=z.ag.map(x=>x.id===t.id?{id:t.id,h:t.h}:x)});aiCs();aiR()}
 else if(a==='rj'){AIC[mi].ops[oi].st='rej';aiCs();aiR()}
 else if(a==='un'){aiUndo(AIC[mi],oi);aiCs();aiR()}
@@ -1120,7 +1130,7 @@ else if(a==='icp')$('#aiIf').click();
 else if(a==='icr'){AI.nm='';AI.ic='';aiSv();aiHead();aiR();aiSetR()}
 else if(a==='sc'){aiSet(0);aiHead();aiR()}
 else if(a==='pc')$('#aiPk').hidden=true;
-else if(a==='pk'){aiPkS=null;aiPkR();$('#aiPk').hidden=false}
+else if(a==='pk'){aiPkS=null;aiPkR();$('#aiPk').hidden=false;aiPkOpen()}
 else if(a==='pv'){aiPkS=b.dataset.p;aiPkR()}
 else if(a==='pm'){aiPkM=b.dataset.m;aiPkR(1)}
 else if(a==='sm'){const q=b.dataset.p;AI.p=q;aic(q).model=b.dataset.m;aiSv();aiPkS=null;$('#aiPk').hidden=true;aiHead();aiR();if(!aiReady(q)){toast(q==='copilot'?'Hubungkan GitHub dulu':'Isi API key '+aiName(q)+' dulu');aiSet(1)}else{if(!$('#aiSet').hidden)aiSetR();toast('Model: '+b.dataset.m)}}
@@ -1304,6 +1314,13 @@ else if(ty==='edit'){if(!ex){o.st='bad';o.er='Berkas tidak ada, pakai file: untu
 else if(ty==='delete'&&!ex){o.st='bad';o.er='Berkas tidak ada'}}
 t.ops[i]=o;if(o.st==='new'){aiApply({ops:[o]},0);agShow(o);if(o.st==='bad'&&!o.er)o.er=o.er||'Potongan CARI tidak cocok atau tidak unik'}}
 const agRow=(c,h,b)=>'<div class="agp '+c+'"><i></i><span>'+h+'</span>'+(b||'')+'</div>';
+function agFiles(t){const m=new Map();(t.ops||[]).forEach(o=>{if(o&&o.st==='applied'&&o.t==='file'&&o.p)m.set(o.p,o)});return[...m.values()].map(o=>[rel(o.p).replace(/^\//,''),F[o.p]!=null?F[o.p]:(o.b||'')])}
+function agDl(t){const f=agFiles(t);if(!f.length)return'';const a='data-t="'+t.id+'"';return'<div class="agdl"><div class="agdh">Berkas hasil \u00b7 '+f.length+'</div>'+f.map((x,i)=>'<div class="agdr"><span>'+E(x[0])+'</span><button class="aibtn" data-ai="agd" '+a+' data-o="'+i+'">Unduh</button></div>').join('')+'<div class="agdb"><button class="aibtn pr" data-ai="ags" '+a+'>Bagikan</button>'+(f.length>1?'<button class="aibtn" data-ai="agz" '+a+'>Unduh ZIP</button>':'')+'</div></div>'}
+async function agSend(a,b){const t=agMap[b.dataset.t];if(!t)return toast('Berkas tidak tersedia lagi. Buka dari Workspace');const f=agFiles(t);if(!f.length)return;
+if(a==='agd'){const x=f[+b.dataset.o];if(x)saveBlob(x[0].split('/').pop(),x[1]);return}
+if(a==='agz'){toast('Menyiapkan ZIP');saveBlob('hasil-agent.zip',await zip(f));return}
+const one=f.length===1,bl=one?new Blob([f[0][1]],{type:'text/plain'}):await zip(f),nm=one?f[0][0].split('/').pop():'hasil-agent.zip',fl=new File([bl],nm,{type:bl.type});
+if(navigator.canShare&&navigator.canShare({files:[fl]}))navigator.share({files:[fl],title:nm}).catch(()=>{});else saveBlob(nm,bl)}
 function agR(t){if(!t.buf)return agRow('sp','Berpikir\u2026');const fs=aiFence(t.buf);let h='';
 t.buf.split(AFN).forEach((s,i)=>{if(i%2===0){const x=s.trim();if(x)h+='<div class="agtx">'+aiInl(x)+'</div>';return}const f=fs.find(z=>z.i===i);if(!f)return;const rd=agRx.exec(f.inf),rn=agRun.exec(f.inf),x=agX(f);
 if(x){const o=t.ops[i],n=f.body.split('\n').length,pt=E(rel(aiPath(x[2])||x[2])),vb=x[1]==='delete'?'Menghapus':x[1]==='append'?'Menyambung':x[1]==='edit'?'Mengubah':'Menulis';
@@ -1313,7 +1330,7 @@ else if(o.st==='applied')h+=agRow('ok',(o.t==='delete'?'Dihapus':x[1]==='append'
 else if(o.st==='undone')h+=agRow('un','Diurungkan <b>'+pt+'</b>');else h+=agRow('er','Gagal <b>'+pt+'</b>')}
 else if(rn){const r=t.runs&&t.runs[i];h+=agRow(r?(r.live?'sp':(r.ok?'ok':'er')):'sp','Menjalankan <b>'+E(rn[1].trim().slice(0,120))+'</b>'+(r?(r.live?'':(r.ok?' \u00b7 berhasil':' \u00b7 gagal'+(r.code?' (kode '+r.code+')':''))):''));if(r&&r.out)h+='<pre class="agc"><code>'+E(aiCap(r.out,1500))+'</code></pre>'}
 else if(rd)h+=agRow(f.closed?'ok':'sp','Membaca <b>'+E(rel(aiPath(rd[1])||rd[1]))+'</b>');
-else h+='<pre class="agc"><code>'+E(aiCap(f.body,1200))+'</code></pre>'});return h||agRow('sp','Berpikir\u2026')}
+else h+='<pre class="agc"><code>'+E(aiCap(f.body,1200))+'</code></pre>'});h+=agDl(t);return h||agRow('sp','Berpikir\u2026')}
 const agBody=m=>m.ag.length?m.ag.map(t=>'<div class="aga">'+(t.buf===undefined?t.h:agR(t))+'</div>').join('')+agCards(m):'<div class="aga">'+agRow('sp','Berpikir\u2026')+'</div>';
 const agTxt=t=>t.buf.split(AFN).filter((_,i)=>i%2===0).join('\n').trim();
 let agQ=Promise.resolve();
@@ -1342,7 +1359,7 @@ g.addEventListener('pointerdown',e=>{const y=e.clientY,s0=a.offsetHeight;let mov
 /* chip model pendek + effort, header panel, menu ringkas, pemilih model */
 setTimeout(()=>{const NM={none:'',minimal:'Minimal',low:'Low',medium:'Medium',high:'High',xhigh:'Extra High',max:'Max',ultracode:'Ultra'};
 const nice=m=>{const w=m.split('/').pop().replace(/:.*$/,'').split(/[-_ ]+/);if(/^gpt$/i.test(w[0])&&w[1])w.splice(0,2,'GPT-'+w[1]);return w.slice(0,3).map(x=>/^gpt/i.test(x)?x.toUpperCase():x.charAt(0).toUpperCase()+x.slice(1)).join(' ')};
-const chip=()=>{const m=aiModel(AI.p),e=AI.p==='hka'?'':aiEf(AI.p),pm=$('#aiPm');if(!m||AI.p==='hka')return;pm.textContent=nice(m);const i=document.createElement('u');i.textContent=NM[e]||(aiEfL(AI.p).length?(e==='none'?'Off':'Default'):'');pm.appendChild(i);if(/(^|\/)gpt/i.test(m)&&AIL.openai)$('#aiPl').src=AIL.openai};
+const chip=()=>{const m=aiModel(AI.p),e=AI.p==='hka'?'':aiEf(AI.p),pm=$('#aiPm');if(!m||AI.p==='hka'||!$('#ai').classList.contains('dock'))return;pm.textContent=nice(m);const i=document.createElement('u');i.textContent=NM[e]||(aiEfL(AI.p).length?(e==='none'?'Off':'Default'):'');pm.appendChild(i);if(/(^|\/)gpt/i.test(m)&&AIL.openai)$('#aiPl').src=AIL.openai};
 const head=aiHead;aiHead=function(){head.apply(this,arguments);chip()};
 const pk=aiPkR;aiPkR=function(){pk.apply(this,arguments);const p=aiPkS||AI.p,l=aiEfL(p)||[],sh=$('#aiPk .aisheet');let box=$('#aiPkE');if(!box){box=document.createElement('div');box.id='aiPkE';sh.insertBefore(box,$('#aiPkF'));box.onclick=ev=>{const b=ev.target.closest('button');if(!b)return;aic(box.dataset.p).eff=b.dataset.v;aiSv();aiPkR(1);aiHead()}}box.dataset.p=p;box.innerHTML='';
 if(!l.length)return;const t=document.createElement('small');t.textContent='EFFORT';box.appendChild(t);l.forEach(x=>{const v=Array.isArray(x)?x[0]:x,b=document.createElement('button');b.type='button';b.dataset.v=v;b.textContent=NM[v]||(Array.isArray(x)?x[1]:v)||'Mati';if(v===aiEf(p))b.className='on';box.appendChild(b)})};
@@ -1351,14 +1368,14 @@ const st=document.createElement('style');st.textContent=`
 #aiX{display:none}#ai.dock #aiB,#ai.dock #aiH{display:none}#ai.dock #aiX{display:grid;place-items:center;font-size:14px}
 #ai.dock .aitop{top:22px;pointer-events:none}#ai.dock .aitr{margin-left:auto;display:flex;gap:6px;pointer-events:auto}#ai.dock .aitop .aibt{width:32px;height:32px;min-width:32px}
 #ai.dock .aif{padding-bottom:6px}#ai.dock .aic{padding:6px 8px}#ai.dock .aim{font-size:14px;padding-top:40px}
-#aiP em,#aiPn{display:none}#aiPm u{margin-left:8px;opacity:.6;text-decoration:none}
+#ai.dock #aiP em,#ai.dock #aiPn{display:none}#ai.dock #aiPm u{margin-left:8px;opacity:.6;text-decoration:none}#aiPkE{display:none}
 #mm{top:calc(52px + env(safe-area-inset-top,0px))!important;left:auto!important;right:8px!important;bottom:auto!important;width:264px;gap:4px;padding:8px;border-radius:14px;box-shadow:0 8px 24px #0008}
 #mm h4{display:none}#mm button{min-height:58px;gap:5px;padding:6px 2px;border:0;font-size:11px;line-height:1.2}#mm button svg,#mm button .ico{width:18px;height:18px}
-#aiPk{position:fixed;inset:0;z-index:80}
-#aiPk .aisheet{position:absolute;left:auto;right:10px;top:auto;bottom:calc(90px + env(safe-area-inset-bottom,0px));width:min(320px,calc(100% - 20px));max-height:calc(100% - 150px);overflow:auto;border-radius:14px;padding:8px}
-#aiPk .aishh small,#aiPkD{display:none}#aiPkL{max-height:180px;min-height:100px;overflow:auto;flex:none}#aiPk .aisheet>*{flex-shrink:0}#aiPk .aisheet button{min-height:34px;font-size:13px}#aiPkL button{padding-top:4px;padding-bottom:4px}#aiPkL button small{display:none}#aiPkL img{width:20px;height:20px}#aiPk .aishh b{font-size:14px}#aiPkF button{height:36px;min-height:36px}
-#aiPkE{display:flex;flex-wrap:wrap;gap:6px;padding:8px 2px 2px;border-top:1px solid #3a3a40}#aiPkE:empty{display:none}#aiPkE small{width:100%;opacity:.6;font-size:11px}
-#aiPkE button{padding:0 10px;border:1px solid #3a3a40;border-radius:8px;background:none;color:inherit}#aiPkE button.on{background:#e8e8ea;color:#111}`;document.head.appendChild(st);chip()},0);
+#ai.dock #aiPk{position:fixed;inset:0;z-index:80}
+#ai.dock #aiPk .aisheet{position:absolute;left:auto;right:10px;top:auto;bottom:calc(90px + env(safe-area-inset-bottom,0px));width:min(320px,calc(100% - 20px));max-height:calc(100% - 150px);overflow:auto;border-radius:14px;padding:8px}
+#ai.dock #aiPk .aishh small,#ai.dock #aiPkD{display:none}#ai.dock #aiPkL{max-height:180px;min-height:100px;overflow:auto;flex:none}#ai.dock #aiPk .aisheet>*{flex-shrink:0}#ai.dock #aiPk .aisheet button{min-height:34px;font-size:13px}#ai.dock #aiPkL button{padding-top:4px;padding-bottom:4px}#ai.dock #aiPkL button small{display:none}#ai.dock #aiPkL img{width:20px;height:20px}#ai.dock #aiPk .aishh b{font-size:14px}#ai.dock #aiPkF button{height:36px;min-height:36px}
+#ai.dock #aiPkE{display:flex;flex-wrap:wrap;gap:6px;padding:8px 2px 2px;border-top:1px solid #3a3a40}#ai.dock #aiPkE:empty{display:none}#ai.dock #aiPkE small{width:100%;opacity:.6;font-size:11px}
+#ai.dock #aiPkE button{padding:0 10px;border:1px solid #3a3a40;border-radius:8px;background:none;color:inherit}#ai.dock #aiPkE button.on{background:#e8e8ea;color:#111}`;document.head.appendChild(st);let was=false;new MutationObserver(()=>{const d=$('#ai').classList.contains('dock');if(d!==was){was=d;aiHead();if(!$('#aiPk').hidden)aiPkR(1)}}).observe($('#ai'),{attributes:true,attributeFilter:['class']});aiHead()},0);
 /* mode kerja agent: editor terkunci, tulisan realtime, menu lembar */
 function agLock(on){const a=$('#agBar');APP.classList.toggle('aglock',!!on);ta.readOnly=tin.readOnly=!!on;if(on){setView('editor');term(true);tm.style.height='150px';ta.blur();tin.blur();setTimeout(()=>tin.blur(),320);a.hidden=false;a.classList.remove('done');$('#agT').textContent='AI sedang bekerja'}else{agLive();a.classList.add('done');$('#agT').textContent='AI selesai'}}
 function agLive(p,t){const v=$('#agLive');if(!p){v.hidden=true;return}const r=$('#mn').getBoundingClientRect(),m=tm.getBoundingClientRect(),L=t.split('\n'),a=Math.max(0,L.length-300);v.style.cssText='top:'+r.top+'px;left:'+r.left+'px;width:'+r.width+'px;height:'+((m.height&&m.top>r.top?Math.min(r.bottom,m.top):r.bottom)-r.top)+'px';v.hidden=false;$('#agT').textContent='Menulis '+p.split('/').pop();const b=v.firstChild;b.textContent=L.slice(a).map((x,i)=>String(a+i+1).padStart(4)+'  '+x).join('\n');b.scrollTop=b.scrollHeight}
@@ -1817,4 +1834,4 @@ addEventListener('pagehide',e=>{if(e.persisted||!SRV.on)return;try{fetch(HB().ba
 
 }
 
-;(()=>{const s=document.createElement('style');s.textContent='#aiPk .aisheet .aishh{display:none}#aiPk .aisheet{max-height:calc(100% - 100px);height:440px}#aiPk .aimlist{min-height:150px;flex:1 1 auto}#aiPk .aimlist .aigh{display:none}#aiPk .aimlist .aico{margin:4px 6px}#aiPk .aimod{min-height:38px;padding:5px 8px}#aiPk .aimod small{display:none}#aiPk .aimod .ail{width:20px;height:20px}#aiPk .aipvc{min-height:32px;padding:4px 8px}#aiPk .aipf .aibtn{min-height:34px;padding:4px 12px}';document.head.appendChild(s)})();
+;(()=>{const s=document.createElement('style');s.textContent='#ai.dock #aiPk .aisheet .aishh{display:none}#ai.dock #aiPk .aisheet{max-height:calc(100% - 100px);height:440px}#ai.dock #aiPk .aimlist{min-height:150px;flex:1 1 auto}#ai.dock #aiPk .aimlist .aigh{display:none}#ai.dock #aiPk .aimlist .aico{margin:4px 6px}#ai.dock #aiPk .aimod{min-height:38px;padding:5px 8px}#ai.dock #aiPk .aimod small{display:none}#ai.dock #aiPk .aimod .ail{width:20px;height:20px}#ai.dock #aiPk .aipvc{min-height:32px;padding:4px 8px}#ai.dock #aiPk .aipf .aibtn{min-height:34px;padding:4px 12px}';document.head.appendChild(s)})();
