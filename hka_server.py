@@ -1285,6 +1285,11 @@ def create_app():
         return page()
     for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
+    @app.route('/hka-app.js')
+    def _hka_js():
+        r = send_file(os.path.join(HERE, 'hka-app.js'), mimetype='application/javascript')
+        r.headers['Cache-Control'] = 'no-cache'
+        return r
     try:
         import hka_legal
         hka_legal.attach(app)
