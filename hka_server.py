@@ -447,6 +447,12 @@ def _job_run(j, r):
             j['done'] = True
             j['cv'].notify_all()
         print('[ai-job] %s header %.1fs pertama %.1fs total %.1fs byte %d' % (j.get('h'), j.get('tc', -1), j.get('tf', -1), time.time() - j['t0'], len(j['buf'])), flush=True)
+        try:
+            import re as _re
+            _f = _re.findall(rb'"(?:finish_reason|stop_reason)"\s*:\s*"([a-z_]+)"', bytes(j['buf'])[-4000:])
+            print('[ai-job] akhir: %s' % (_f[-1].decode() if _f else 'TANPA finish_reason (terpotong?)'), flush=True)
+        except Exception:
+            pass
 
 
 def _job_start(j, u, m, hd, data):
