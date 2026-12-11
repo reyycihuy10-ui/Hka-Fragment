@@ -990,6 +990,12 @@ html #toast{color:var(--t1)}
 .agp.sp>span{background:linear-gradient(90deg,#777 0%,#fff 50%,#777 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:hkaS 1.8s linear infinite}
 @keyframes hkaP{0%,100%{transform:scale(.55);opacity:.4}50%{transform:scale(1);opacity:1}}@keyframes hkaS{to{background-position:-200% 0}}
 .aibtn,.aib button{transition:transform .12s,background .15s}.aibtn:active{transform:scale(.96)}
+.fcs{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.fcd{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;padding:12px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);animation:hkaIn .3s ease both}
+.fci{grid-row:1/3;display:grid;place-items:center;width:46px;height:46px;border-radius:10px;background:color-mix(in srgb,var(--fc) 18%,transparent);color:var(--fc);font:700 12px/1 monospace;text-transform:uppercase}
+.fct{min-width:0}.fct strong{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fct small{opacity:.6;font-size:12px}
+.fca{grid-column:2;display:flex;gap:8px;flex-wrap:wrap}.fcall{align-self:flex-start}
+@keyframes hkaIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 </style>
 </head>
 <body>
@@ -2544,7 +2550,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('.lgb');if(b)set(
 const go=()=>{document.documentElement.lang=L;walk(document.body);ui();mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:AT})};
 window.HKA_T=tr;window.HKA_LC=()=>L;window.HKA_LANG=()=>L;go()})();
 </script>
-<script src="/hka-app.js?v=1796947941"></script>
+<script src="/hka-app.js?v=1796950881"></script>
 <script>
 (function(){function skip(){try{sessionStorage.setItem('hka_skip','1')}catch(e){}}
 ['aG','aX'].forEach(function(i){var b=document.getElementById(i);b&&b.addEventListener('click',skip)});
@@ -2574,6 +2580,8 @@ addEventListener('popstate',()=>apply());
 setInterval(()=>{if(!$('#ai').hidden&&/^\/chat/.test(location.pathname)){const p='/chat/'+cid();if(location.pathname!==p)history.replaceState(null,'',p)}},1500);
 if(!/^\/(dash)?$/.test(P0)){let n=0;const t=setInterval(()=>{if((window.AUTH&&AUTH.user)||!/^\/chat/.test(P0)||++n>20){clearInterval(t);apply(P0)}},250)}else qt=0;
 }catch(e){console.error('router',e)}})();
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ai^=sf]');if(!b)return;e.preventDefault();e.stopPropagation();const a=b.dataset.ai;if(a==='sfa'){b.dataset.ps.split('|').forEach((q,i)=>setTimeout(()=>{const v=F[q]??F[HOME+'/'+q];if(typeof v==='string')saveBlob(q.split('/').pop(),v)},i*350));return}const p=b.dataset.p,c=F[p]??F[HOME+'/'+p];if(typeof c!=='string')return toast('Berkas tidak ditemukan');const n=p.split('/').pop();if(a==='sfd')saveBlob(n,c);else if(a==='sfc'){(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(()=>toast('Tersalin'),()=>toast('Gagal menyalin'))}else if(a==='sfp'){window.open(URL.createObjectURL(new Blob([c],{type:/\.html?$/i.test(n)?'text/html':'text/plain;charset=utf-8'})),'_blank')}},true);
+
 </script>
 </body>
 </html>
