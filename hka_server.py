@@ -29,7 +29,7 @@ Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
-from flask import Blueprint, Flask, Response, g, jsonify, request, send_file
+from flask import Blueprint, Flask, Response, abort, g, jsonify, make_response, request, send_file
 try:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
@@ -111,8 +111,13 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_blobs(uid INTEGER, path TEXT, fid TEXT, size BIGINT, mime TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_dirs(uid INTEGER, path TEXT, PRIMARY KEY(uid,path))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_links(gid TEXT PRIMARY KEY, uid INTEGER)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_pk(cid TEXT PRIMARY KEY, uid INTEGER, pub TEXT, ctr BIGINT, rp TEXT, name TEXT, created BIGINT, last BIGINT)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_dev(uid INTEGER, dh TEXT, name TEXT, ip TEXT, first BIGINT, last BIGINT, rev INTEGER DEFAULT 0, PRIMARY KEY(uid,dh))')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_log(uid INTEGER, ts BIGINT, ip TEXT, net TEXT, ua TEXT, dh TEXT, how TEXT, ok INTEGER, risk INTEGER, why TEXT)')
+    cur.execute('CREATE INDEX IF NOT EXISTS hka_log_u ON hka_log(uid,ts)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_fail(k TEXT PRIMARY KEY, n INTEGER, ts BIGINT, until BIGINT)')
     c.commit()
-    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0'):
+    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0', 'totp_sec TEXT', 'totp_on INTEGER DEFAULT 0', 'totp_last BIGINT DEFAULT 0', 'rc TEXT', 'tmin BIGINT DEFAULT 0'):
         try:
             cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
             c.commit()
@@ -193,11 +198,11 @@ def _hash(pw, salt):
     return hashlib.pbkdf2_hmac('sha256', pw.encode(), bytes.fromhex(salt), 200_000).hex()
 
 
-COLS = 'id,email,name,username,photo,pw_hash'
+COLS = 'id,email,name,username,photo,pw_hash,totp_on,tmin'
 
 
-def _sign(uid):
-    body = base64.urlsafe_b64encode(json.dumps({'u': uid, 'e': int(time.time()) + TOKEN_TTL}).encode()).decode().rstrip('=')
+def _sign(uid, dev='', ttl=None):
+    body = base64.urlsafe_b64encode(json.dumps({'u': uid, 'e': int(time.time()) + (ttl or TOKEN_TTL_S), 'd': dev, 'i': int(time.time() * 1000)}).encode()).decode().rstrip('=')
     sig = hmac.new(SECRET, body.encode(), hashlib.sha256).hexdigest()
     return f'{body}.{sig}'
 
@@ -208,21 +213,23 @@ def _verify(tok):
         if not hmac.compare_digest(sig, hmac.new(SECRET, body.encode(), hashlib.sha256).hexdigest()):
             return None
         d = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
+        g.tk = d
         return d['u'] if d['e'] > time.time() else None
     except Exception:
         return None
 
 
-def _user():
+def _user(pending=False):
     h = request.headers.get('Authorization', '')
     uid = _verify(h[7:] if h.startswith('Bearer ') else request.args.get('t', ''))
     if not uid:
         return None
-    return q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (uid,)).fetchone()
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (uid,)).fetchone()
+    return _sec_gate(u, pending) if u else None
 
 
 def _pub(u):
-    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash'])}
+    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ}
 
 
 def err(msg, code=400):
@@ -906,7 +913,7 @@ def google():
         q('UPDATE hka_users SET username=? WHERE id=?', (_default_username(email), u['id']))
         u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     db().commit()
-    return jsonify(token=_sign(u['id']), user=dict(_pub(u), isNew=not existed))
+    return _issue(u, 'sosial', d.get('dev'), isNew=not existed)
 
 
 def _default_username(email):
@@ -972,7 +979,7 @@ def discord_start():
     if not cid or not sec:
         return _dc_page(o, error='Discord belum diatur di server (HKA_DISCORD_ID dan HKA_DISCORD_SECRET)')
     qs = urllib.parse.urlencode({'client_id': cid, 'response_type': 'code', 'scope': 'identify email', 'redirect_uri': _dc_redir(),
-                                 'state': _stamp({'o': o, 'e': int(time.time()) + 600, 'n': secrets.token_hex(8)}), 'prompt': 'none'})
+                                 'state': _stamp({'o': o, 'e': int(time.time()) + 600, 'n': secrets.token_hex(8), 'dv': request.args.get('dv', '')[:64]}), 'prompt': 'none'})
     return Response(status=302, headers={'Location': 'https://discord.com/oauth2/authorize?' + qs})
 
 
@@ -1020,7 +1027,7 @@ def discord_cb():
       (email, gid, photo, u['id']))
     db().commit()
     u = q(sel + 'id=?', (u['id'],)).fetchone()
-    return _dc_page(o, token=_sign(u['id']), user=dict(_pub(u), isNew=isnew))
+    return _dc_page(o, **_issue(u, 'discord', st.get('dv', ''), raw=True, isNew=isnew))
 
 
 @bp.post('/api/login')
@@ -1028,16 +1035,25 @@ def login():
     if _limited():
         return err('Terlalu banyak percobaan, coba lagi nanti', 429)
     d = request.get_json(silent=True) or {}
-    ident, pw = str(d.get('id', '')).strip().lower(), str(d.get('password', ''))
+    ident, pw = str(d.get('id', '')).strip().lower()[:100], str(d.get('password', ''))[:200]
+    ka, ki = 'a:' + ident, 'i:' + _ip()
+    w = max(_lock(ka), _lock(ki))
+    if w:
+        return err('Terlalu banyak percobaan gagal. Coba lagi dalam %d detik' % w, 429)
     u = q('SELECT ' + COLS + ',pw_salt FROM hka_users WHERE username=? OR email=?', (ident, ident)).fetchone()
-    if not u or not u['pw_hash'] or not hmac.compare_digest(u['pw_hash'], _hash(pw, u['pw_salt'])):
+    h = _hash(pw, u['pw_salt'] if u and u['pw_salt'] else '00' * 16)
+    if not u or not u['pw_hash'] or not hmac.compare_digest(u['pw_hash'], h):
+        _fail(ka)
+        _fail(ki, 15)
+        if u:
+            _log(u['id'], '', 'sandi', 0, 0, 'sandi salah')
         return err('Username atau kata sandi salah, atau akun belum punya kata sandi', 401)
-    return jsonify(token=_sign(u['id']), user=_pub(u))
+    return _issue(u, 'sandi', d.get('dev'), ak=ka)
 
 
 @bp.post('/api/profile')
 def profile():
-    u = _user()
+    u = _user(True)
     if not u:
         return err('Belum masuk', 401)
     d = request.get_json(silent=True) or {}
@@ -1059,6 +1075,8 @@ def profile():
             return err('Username sudah dipakai', 409)
         q('UPDATE hka_users SET username=? WHERE id=?', (un, u['id']))
     pw = d.get('password')
+    if pw and u['pw_hash'] and u['totp_on'] and not _stepup(u, d.get('code')):
+        return err('Masukkan kode 2FA untuk mengganti kata sandi', 403)
     if pw:
         pw = str(pw)
         if len(pw) < 8:
@@ -1073,7 +1091,7 @@ def profile():
 
 @bp.get('/api/me')
 def me():
-    u = _user()
+    u = _user(True)
     return jsonify(user=_pub(u)) if u else err('Belum masuk', 401)
 
 
@@ -1282,6 +1300,507 @@ except Exception as _e:
     print('hka_copilot tidak dimuat:', _e)
 
 
+# ===== KEAMANAN: 2FA TOTP, kode pemulihan, passkey, batas login, verifikasi perangkat, deteksi login mencurigakan =====
+# Env: HKA_MFA_REQUIRED=1 (default, 2FA wajib semua akun) | HKA_TOKEN_DAYS=7 | HKA_TRUST_PROXY=1 (pakai X-Forwarded-For) | HKA_RPID (opsional)
+import struct
+try:
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives import hashes
+except Exception:
+    ec = None
+MFA_REQ = os.environ.get('HKA_MFA_REQUIRED', '1') != '0'
+TOKEN_TTL_S = max(1, int(os.environ.get('HKA_TOKEN_DAYS', 7))) * 86400
+
+
+def _b64(b):
+    return base64.urlsafe_b64encode(b).decode().rstrip('=')
+
+
+def _unb64(s):
+    return base64.urlsafe_b64decode(str(s) + '=' * (-len(str(s)) % 4))
+
+
+def _ip():
+    if os.environ.get('HKA_TRUST_PROXY') == '1':
+        return (request.headers.get('X-Forwarded-For', '').split(',')[0].strip() or request.remote_addr or '')[:64]
+    return (request.remote_addr or '')[:64]
+
+
+def _net(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+        return str(ipaddress.ip_network(ip + ('/24' if a.version == 4 else '/48'), strict=False))
+    except Exception:
+        return ip
+
+
+def _uaname():
+    ua = request.headers.get('User-Agent', '')
+    br = next((n for p, n in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('Firefox/', 'Firefox'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if p in ua), 'Browser')
+    os_ = next((n for p, n in (('Android', 'Android'), ('iPhone', 'iOS'), ('iPad', 'iOS'), ('Windows', 'Windows'), ('Mac OS', 'macOS'), ('Linux', 'Linux')) if p in ua), '?')
+    return br + ' / ' + os_
+
+
+def _tsign(o):
+    body = _b64(json.dumps(o, separators=(',', ':')).encode())
+    return body + '.' + hmac.new(SECRET, b'sec' + body.encode(), hashlib.sha256).hexdigest()
+
+
+def _tload(t, kind):
+    try:
+        body, sig = str(t).split('.')
+        if not hmac.compare_digest(sig, hmac.new(SECRET, b'sec' + body.encode(), hashlib.sha256).hexdigest()):
+            return None
+        o = json.loads(_unb64(body))
+        return o if o.get('k') == kind and o['e'] > time.time() else None
+    except Exception:
+        return None
+
+
+def _lock(k):
+    r = q('SELECT until FROM hka_fail WHERE k=?', (k,)).fetchone()
+    return max(0, int(r['until'] - time.time())) if r else 0
+
+
+def _fail(k, lim=5):
+    now = int(time.time())
+    r = q('SELECT n,ts FROM hka_fail WHERE k=?', (k,)).fetchone()
+    n = (r['n'] if r and now - r['ts'] < 3600 else 0) + 1
+    un = now + min(900, 30 * 2 ** min(n - lim, 5)) if n >= lim else 0
+    q('INSERT INTO hka_fail(k,n,ts,until) VALUES(?,?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,ts=excluded.ts,until=excluded.until', (k, n, now, un))
+    db().commit()
+
+
+def _okk(k):
+    if k:
+        q('DELETE FROM hka_fail WHERE k=?', (k,))
+        db().commit()
+
+
+def _log(uid, dh, how, ok, risk, why):
+    ip = _ip()
+    q('INSERT INTO hka_log(uid,ts,ip,net,ua,dh,how,ok,risk,why) VALUES(?,?,?,?,?,?,?,?,?,?)', (uid, int(time.time()), ip, _net(ip), _uaname(), dh, how, ok, risk, why))
+    if secrets.randbelow(20) == 0:
+        q('DELETE FROM hka_log WHERE ts<?', (int(time.time()) - 90 * 86400,))
+    db().commit()
+
+
+def _dev(d):
+    s = str((d or {}).get('dev', ''))
+    return s if re.fullmatch(r'[0-9a-f]{32,64}', s) else secrets.token_hex(16)
+
+
+def _dh(uid, dev):
+    return hmac.new(SECRET, b'dev%d:' % uid + dev.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+# ---- TOTP (RFC 6238, tanpa dependensi) ----
+def _hotp(sec, c):
+    h = hmac.new(sec, struct.pack('>Q', c), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
+
+
+def _ks(uid):
+    return hmac.new(SECRET, b'totp%d' % uid, hashlib.sha256).digest()
+
+
+def _xor(b, k):
+    return bytes(x ^ y for x, y in zip(b, k))
+
+
+def _totp_check(u, code):
+    r = q('SELECT totp_sec,totp_last FROM hka_users WHERE id=?', (u['id'],)).fetchone()
+    code = re.sub(r'\s', '', str(code or ''))
+    if not r or not r['totp_sec'] or not re.fullmatch(r'\d{6}', code):
+        return False
+    sec, now = _xor(bytes.fromhex(r['totp_sec']), _ks(u['id'])), int(time.time() // 30)
+    for c in (now - 1, now, now + 1):
+        if c > (r['totp_last'] or 0) and hmac.compare_digest(_hotp(sec, c), code):
+            q('UPDATE hka_users SET totp_last=? WHERE id=? AND COALESCE(totp_last,0)<?', (c, u['id'], c))
+            db().commit()
+            return True
+    return False
+
+
+# ---- kode pemulihan (sekali pakai, disimpan sebagai hash) ----
+def _rch(c):
+    return hmac.new(SECRET, b'rc' + c.encode(), hashlib.sha256).hexdigest()
+
+
+def _rc_new(uid):
+    cs = []
+    for _ in range(10):
+        c = ''.join(secrets.choice('abcdefghjkmnpqrstuvwxyz23456789') for _ in range(10))
+        cs.append(c[:5] + '-' + c[5:])
+    q('UPDATE hka_users SET rc=? WHERE id=?', (json.dumps([_rch(c) for c in cs]), uid))
+    db().commit()
+    return cs
+
+
+def _rc_use(u, code):
+    c = re.sub(r'[^a-z0-9]', '', str(code or '').lower())
+    if len(c) != 10:
+        return -1
+    h = _rch(c[:5] + '-' + c[5:])
+    hs = json.loads((q('SELECT rc FROM hka_users WHERE id=?', (u['id'],)).fetchone()['rc']) or '[]')
+    for x in hs:
+        if hmac.compare_digest(x, h):
+            hs.remove(x)
+            q('UPDATE hka_users SET rc=? WHERE id=?', (json.dumps(hs), u['id']))
+            db().commit()
+            return len(hs)
+    return -1
+
+
+def _mfa_ok(u, code, rc=True):
+    if _totp_check(u, code):
+        return ('totp', -1)
+    if rc and not re.fullmatch(r'\d{6}', re.sub(r'\s', '', str(code or ''))):
+        n = _rc_use(u, code)
+        if n >= 0:
+            return ('rc', n)
+    return None
+
+
+def _stepup(u, code):
+    # aksi sensitif selalu minta kode 2FA segar, bukan sesi saja
+    if not u['totp_on']:
+        return True
+    k = 'm:%d' % u['id']
+    if _lock(k):
+        return False
+    if _mfa_ok(u, code, rc=False):
+        _okk(k)
+        return True
+    _fail(k)
+    return False
+
+
+# ---- login: perangkat, skor risiko, penerbitan token ----
+def _finish(u, dh, how, ak=None):
+    uid, now, ip = u['id'], int(time.time()), _ip()
+    dv = q('SELECT rev FROM hka_dev WHERE uid=? AND dh=?', (uid, dh)).fetchone()
+    prior = q('SELECT 1 FROM hka_dev WHERE uid=? LIMIT 1', (uid,)).fetchone()
+    risk, why = 0, []
+    if prior and (not dv or dv['rev']):
+        risk += 2
+        why.append('perangkat baru')
+    if prior and not q('SELECT 1 FROM hka_log WHERE uid=? AND ok=1 AND ts>? AND net=? LIMIT 1', (uid, now - 90 * 86400, _net(ip))).fetchone():
+        risk += 1
+        why.append('jaringan baru')
+    f = q('SELECT COUNT(*) AS c, COUNT(DISTINCT ip) AS i FROM hka_log WHERE uid=? AND ok=0 AND ts>?', (uid, now - 900)).fetchone()
+    if f['c'] >= 3:
+        risk += 2
+        why.append('banyak percobaan gagal')
+    if f['i'] >= 3:
+        risk += 1
+        why.append('dari banyak IP')
+    w = q("SELECT COUNT(*) AS c FROM hka_log WHERE uid=? AND ts>? AND (risk>=3 OR (ok=0 AND how IN ('2fa','passkey')))", (uid, now - 3 * 86400)).fetchone()['c']
+    q('INSERT INTO hka_dev(uid,dh,name,ip,first,last,rev) VALUES(?,?,?,?,?,?,0) ON CONFLICT(uid,dh) DO UPDATE SET name=excluded.name,ip=excluded.ip,last=excluded.last,rev=0',
+      (uid, dh, _uaname(), ip, now, now))
+    db().commit()
+    _log(uid, dh, how, 1, risk, ', '.join(why))
+    _okk(ak)
+    out = {'token': _sign(uid, dh, 86400 if risk >= 3 else None), 'user': _pub(u)}
+    if risk >= 3:
+        out['alert'] = 'Login mencurigakan (' + ', '.join(why) + '). Sesi dibatasi 1 hari.'
+    elif w:
+        out['alert'] = '%d aktivitas mencurigakan dalam 3 hari terakhir. Cek menu Keamanan.' % w
+    return out
+
+
+def _issue(u, how, dev='', raw=False, ak=None, isNew=None):
+    dh = _dh(u['id'], _dev({'dev': dev}))
+    if u['totp_on']:
+        out = {'mfa': _tsign({'k': 'mfa', 'u': u['id'], 'd': dh, 'h': how, 'a': ak, 'e': int(time.time()) + 300}), 'user': {'name': u['name'], 'photo': u['photo'] or ''}}
+    else:
+        out = _finish(u, dh, how, ak)
+        if isNew is not None:
+            out['user']['isNew'] = isNew
+    return out if raw else jsonify(out)
+
+
+def _sec_gate(u, pending):
+    d = (getattr(g, 'tk', None) or {}).get('d')
+    if u['totp_on'] and (not d or (getattr(g, 'tk', None) or {}).get('i', 0) < (u['tmin'] or 0)):
+        return None  # token lama (sebelum 2FA aktif) tidak berlaku lagi
+    if d:
+        r = q('SELECT rev FROM hka_dev WHERE uid=? AND dh=?', (u['id'], d)).fetchone()
+        if not r or r['rev']:
+            return None
+    if MFA_REQ and not u['totp_on'] and not pending:
+        abort(make_response(jsonify(error='Aktifkan 2FA dulu untuk melanjutkan', need2fa=True), 403))
+    return u
+
+
+@bp.post('/api/login/2fa')
+def login2fa():
+    d = request.get_json(silent=True) or {}
+    t = _tload(d.get('mfa'), 'mfa')
+    if not t:
+        return err('Sesi verifikasi habis. Masuk ulang.', 401)
+    ks = ('m:%d' % t['u'], 'i:' + _ip())
+    w = max(_lock(k) for k in ks)
+    if w:
+        return err('Terlalu banyak salah. Coba lagi dalam %d detik' % w, 429)
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (t['u'],)).fetchone()
+    r = _mfa_ok(u, d.get('code')) if u and u['totp_on'] else None
+    if not r:
+        _fail(ks[0])
+        _fail(ks[1], 15)
+        if u:
+            _log(u['id'], t['d'], '2fa', 0, 0, 'kode 2FA salah')
+        return err('Kode salah', 401)
+    _okk(ks[0])
+    out = _finish(u, t['d'], t['h'], t.get('a'))
+    if r[0] == 'rc':
+        out['alert'] = 'Kode pemulihan dipakai, sisa %d. Buat ulang di menu Keamanan.' % r[1]
+    return jsonify(out)
+
+
+# ---- pengaturan keamanan ----
+def _need(pending=True):
+    u = _user(pending)
+    return u, (request.get_json(silent=True) or {})
+
+
+@bp.get('/api/security')
+def sec_status():
+    u = _user(True)
+    if not u:
+        return err('Belum masuk', 401)
+    cur, uid = g.tk.get('d') or '', u['id']
+    rc = json.loads((q('SELECT rc FROM hka_users WHERE id=?', (uid,)).fetchone()['rc']) or '[]')
+    return jsonify(mfa=bool(u['totp_on']), req=MFA_REQ, codes=len(rc), pkOk=ec is not None,
+                   pk=[{'id': r['cid'], 'name': r['name'], 'created': r['created'], 'last': r['last']} for r in q('SELECT cid,name,created,last FROM hka_pk WHERE uid=? ORDER BY created', (uid,)).fetchall()],
+                   dev=[{'id': r['dh'], 'name': r['name'], 'ip': r['ip'], 'last': r['last'], 'cur': r['dh'] == cur, 'rev': bool(r['rev'])} for r in q('SELECT dh,name,ip,last,rev FROM hka_dev WHERE uid=? ORDER BY last DESC LIMIT 20', (uid,)).fetchall()],
+                   log=[{'ts': r['ts'], 'ip': r['ip'], 'ua': r['ua'], 'how': r['how'], 'ok': r['ok'], 'risk': r['risk'], 'why': r['why']} for r in q('SELECT ts,ip,ua,how,ok,risk,why FROM hka_log WHERE uid=? ORDER BY ts DESC LIMIT 15', (uid,)).fetchall()])
+
+
+@bp.post('/api/security/totp/start')
+def totp_start():
+    u, d = _need()
+    if not u:
+        return err('Belum masuk', 401)
+    if not _stepup(u, d.get('code')):
+        return err('Kode 2FA salah', 403)
+    sec = secrets.token_bytes(20)
+    b32 = base64.b32encode(sec).decode().rstrip('=')
+    lab = urllib.parse.quote('HKA:' + str(u['username'] or u['email'] or u['id']))
+    return jsonify(pend=_tsign({'k': 'pend', 'u': u['id'], 's': _xor(sec, _ks(u['id'])).hex(), 'e': int(time.time()) + 600}), secret=b32,
+                   uri='otpauth://totp/%s?secret=%s&issuer=HKA&digits=6&period=30' % (lab, b32))
+
+
+@bp.post('/api/security/totp/confirm')
+def totp_confirm():
+    u, d = _need()
+    if not u:
+        return err('Belum masuk', 401)
+    t = _tload(d.get('pend'), 'pend')
+    if not t or t['u'] != u['id']:
+        return err('Sesi pengaturan habis. Mulai lagi.')
+    k = 'm:%d' % u['id']
+    if _lock(k):
+        return err('Terlalu banyak salah. Coba lagi nanti', 429)
+    sec, code, now = _xor(bytes.fromhex(t['s']), _ks(u['id'])), re.sub(r'\s', '', str(d.get('code', ''))), int(time.time() // 30)
+    c = next((c for c in (now - 1, now, now + 1) if re.fullmatch(r'\d{6}', code) and hmac.compare_digest(_hotp(sec, c), code)), None)
+    if c is None:
+        _fail(k)
+        return err('Kode salah')
+    _okk(k)
+    q('UPDATE hka_users SET totp_sec=?,totp_on=1,totp_last=?,tmin=? WHERE id=?', (t['s'], c, int(time.time() * 1000), u['id']))
+    db().commit()
+    dh = (g.tk or {}).get('d') or _dh(u['id'], _dev(d))
+    out = _finish(q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (u['id'],)).fetchone(), dh, 'setup')
+    out.pop('alert', None)
+    q('UPDATE hka_dev SET rev=1 WHERE uid=? AND dh<>?', (u['id'], dh))
+    db().commit()
+    out['codes'] = _rc_new(u['id'])
+    return jsonify(out)
+
+
+@bp.post('/api/security/recovery')
+def rc_regen():
+    u, d = _need()
+    if not u or not u['totp_on']:
+        return err('Aktifkan 2FA dulu', 400)
+    if not _stepup(u, d.get('code')):
+        return err('Kode 2FA salah', 403)
+    return jsonify(codes=_rc_new(u['id']))
+
+
+@bp.post('/api/security/device/revoke')
+def dev_revoke():
+    u, d = _need()
+    if not u or not u['totp_on']:
+        return err('Aktifkan 2FA dulu', 400)
+    if not _stepup(u, d.get('code')):
+        return err('Kode 2FA salah', 403)
+    cur, i = (g.tk or {}).get('d') or '', str(d.get('id', ''))
+    if i == 'all':
+        q('UPDATE hka_dev SET rev=1 WHERE uid=? AND dh<>?', (u['id'], cur))
+    else:
+        q('UPDATE hka_dev SET rev=1 WHERE uid=? AND dh=? AND dh<>?', (u['id'], i, cur))
+    db().commit()
+    return jsonify(ok=True)
+
+
+# ---- passkey (WebAuthn, ES256, attestation none) ----
+def _cbor(b, i=0):
+    t, n = b[i] >> 5, b[i] & 31
+    i += 1
+    if n >= 24:
+        if n > 27:
+            raise ValueError('cbor')
+        z = 1 << (n - 24)
+        n, i = int.from_bytes(b[i:i + z], 'big'), i + z
+    if t == 0:
+        return n, i
+    if t == 1:
+        return -1 - n, i
+    if t in (2, 3):
+        v = b[i:i + n]
+        return (v if t == 2 else v.decode()), i + n
+    if t == 4:
+        a = []
+        for _ in range(n):
+            v, i = _cbor(b, i)
+            a.append(v)
+        return a, i
+    if t == 5:
+        m = {}
+        for _ in range(n):
+            k, i = _cbor(b, i)
+            m[k], i = _cbor(b, i)
+        return m, i
+    raise ValueError('cbor')
+
+
+def _rp():
+    o = (request.headers.get('Origin') or request.host_url).rstrip('/').lower()
+    p = urllib.parse.urlparse(o)
+    if p.scheme not in ('http', 'https') or not p.hostname or not ('*' in ORIGINS or o in ORIGINS or p.netloc == request.host.lower()):
+        return None, None
+    return o, (os.environ.get('HKA_RPID', '').strip() or p.hostname)
+
+
+def _chal(kind, uid=0):
+    return _tsign({'k': kind, 'u': uid, 'r': secrets.token_hex(8), 'e': int(time.time()) + 180})
+
+
+def _pkey(x):
+    return ec.EllipticCurvePublicNumbers(int.from_bytes(x[:32], 'big'), int.from_bytes(x[32:], 'big'), ec.SECP256R1()).public_key()
+
+
+@bp.post('/api/security/passkey/add')
+def pk_opts():
+    u, d = _need()
+    if not u:
+        return err('Belum masuk', 401)
+    if ec is None:
+        return err('Passkey butuh paket cryptography di server (pip install cryptography)', 503)
+    if not u['totp_on']:
+        return err('Aktifkan 2FA dulu')
+    if not _stepup(u, d.get('code')):
+        return err('Kode 2FA salah', 403)
+    o, rp = _rp()
+    if not o:
+        return err('Origin tidak diizinkan')
+    rows = q('SELECT cid FROM hka_pk WHERE uid=?', (u['id'],)).fetchall()
+    if len(rows) >= 5:
+        return err('Maksimal 5 passkey')
+    return jsonify(ch=_chal('pkr', u['id']), rp={'id': rp, 'name': 'HKA'}, ex=[r['cid'] for r in rows],
+                   user={'id': _b64(b'%d' % u['id']), 'name': str(u['username'] or u['email'] or u['id']), 'displayName': str(u['name'] or 'HKA')})
+
+
+@bp.post('/api/security/passkey/save')
+def pk_save():
+    u, d = _need()
+    if not u or not u['totp_on'] or ec is None:
+        return err('Tidak diizinkan', 403)
+    try:
+        c = d['cred']
+        r = c['response']
+        cd = json.loads(_unb64(r['clientDataJSON']))
+        o, rp = _rp()
+        t = _tload(_unb64(cd['challenge']).decode(), 'pkr')
+        if not (o and t and t['u'] == u['id'] and cd['type'] == 'webauthn.create' and cd['origin'].rstrip('/').lower() == o):
+            return err('Passkey tidak valid')
+        ad = _cbor(_unb64(r['attestationObject']))[0]['authData']
+        if ad[:32] != hashlib.sha256(rp.encode()).digest() or (ad[32] & 0x45) != 0x45:
+            return err('Passkey harus diverifikasi (biometrik/PIN)')
+        n = int.from_bytes(ad[53:55], 'big')
+        cid, key = _b64(ad[55:55 + n]), _cbor(ad, 55 + n)[0]
+        if cid != c['id'] or key.get(1) != 2 or key.get(3) != -7 or key.get(-1) != 1:
+            return err('Hanya passkey ES256 yang didukung')
+        _pkey(key[-2] + key[-3])
+        q('INSERT INTO hka_pk(cid,uid,pub,ctr,rp,name,created,last) VALUES(?,?,?,?,?,?,?,?)',
+          (cid, u['id'], (key[-2] + key[-3]).hex(), int.from_bytes(ad[33:37], 'big'), rp, str(d.get('name') or 'Passkey')[:40], int(time.time()), 0))
+        db().commit()
+    except Exception:
+        db().rollback()
+        return err('Passkey tidak valid atau sudah terdaftar')
+    return jsonify(ok=True)
+
+
+@bp.post('/api/security/passkey/delete')
+def pk_del():
+    u, d = _need()
+    if not u or not u['totp_on']:
+        return err('Aktifkan 2FA dulu')
+    if not _stepup(u, d.get('code')):
+        return err('Kode 2FA salah', 403)
+    q('DELETE FROM hka_pk WHERE uid=? AND cid=?', (u['id'], str(d.get('id', ''))))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@bp.post('/api/passkey/options')
+def pkl_opts():
+    if ec is None:
+        return err('Passkey belum aktif di server', 503)
+    if _limited():
+        return err('Terlalu banyak percobaan, coba lagi nanti', 429)
+    o, rp = _rp()
+    return jsonify(ch=_chal('pkl'), rp=rp) if o else err('Origin tidak diizinkan')
+
+
+@bp.post('/api/passkey/login')
+def pkl():
+    if ec is None:
+        return err('Passkey belum aktif di server', 503)
+    ki = 'i:' + _ip()
+    w = _lock(ki)
+    if w or _limited():
+        return err('Terlalu banyak percobaan. Coba lagi dalam %d detik' % (w or 60), 429)
+    d = request.get_json(silent=True) or {}
+    try:
+        c = d['cred']
+        r = c['response']
+        cdj = _unb64(r['clientDataJSON'])
+        cd = json.loads(cdj)
+        o, _x = _rp()
+        t = _tload(_unb64(cd['challenge']).decode(), 'pkl')
+        row = q('SELECT * FROM hka_pk WHERE cid=?', (c['id'],)).fetchone()
+        host = urllib.parse.urlparse(o or '').hostname or ''
+        assert row and t and o and cd['type'] == 'webauthn.get' and cd['origin'].rstrip('/').lower() == o
+        assert host == row['rp'] or host.endswith('.' + row['rp'])
+        ad = _unb64(r['authenticatorData'])
+        assert ad[:32] == hashlib.sha256(row['rp'].encode()).digest() and (ad[32] & 5) == 5
+        ctr = int.from_bytes(ad[33:37], 'big')
+        assert not ((ctr or row['ctr']) and ctr <= row['ctr'])
+        _pkey(bytes.fromhex(row['pub'])).verify(_unb64(r['signature']), ad + hashlib.sha256(cdj).digest(), ec.ECDSA(hashes.SHA256()))
+    except Exception:
+        _fail(ki, 15)
+        return err('Passkey tidak valid', 401)
+    q('UPDATE hka_pk SET ctr=?,last=? WHERE cid=?', (ctr, int(time.time()), row['cid']))
+    db().commit()
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (row['uid'],)).fetchone()
+    if not u:
+        return err('Passkey tidak valid', 401)
+    return jsonify(_finish(u, _dh(u['id'], _dev(d)), 'passkey'))
+# ===== /KEAMANAN =====
 def create_app():
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
