@@ -92,9 +92,61 @@ SECRET = _secret()
 bp = Blueprint('hka', __name__, url_prefix='/hka')
 
 
+_POOL = None
+_PLOCK = threading.Lock()
+
+
+class _PC:
+    """Pembungkus koneksi Postgres: close() mengembalikan ke pool (tanpa handshake TLS tiap request)."""
+    def __init__(self, c, pooled):
+        self._c, self._pooled = c, pooled
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
+
+    def __enter__(self):
+        return self._c.__enter__()
+
+    def __exit__(self, *a):
+        return self._c.__exit__(*a)
+
+    def close(self):
+        c, self._c = self._c, None
+        if c is None:
+            return
+        if self._pooled:
+            try:
+                if c.closed:
+                    _POOL.putconn(c, close=True)
+                else:
+                    c.rollback()
+                    _POOL.putconn(c)
+                return
+            except Exception:
+                pass
+        try:
+            c.close()
+        except Exception:
+            pass
+
+
 def _connect():
+    global _POOL
     if PG:
-        return psycopg2.connect(URL)
+        import psycopg2.pool
+        with _PLOCK:
+            if _POOL is None:
+                _POOL = psycopg2.pool.ThreadedConnectionPool(
+                    1, int(os.environ.get('HKA_DB_POOL', 20)), URL,
+                    keepalives=1, keepalives_idle=30, keepalives_interval=10, keepalives_count=3)
+        try:
+            c = _POOL.getconn()
+        except psycopg2.pool.PoolError:  # pool habis: koneksi biasa, ditutup betulan
+            return _PC(psycopg2.connect(URL), False)
+        if c.closed or c.info.transaction_status == psycopg2.extensions.TRANSACTION_STATUS_UNKNOWN:
+            _POOL.putconn(c, close=True)
+            c = _POOL.getconn()
+        return _PC(c, True)
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
@@ -1552,7 +1604,6 @@ def _finish(u, dh, how, ak=None):
     w = q("SELECT COUNT(*) AS c FROM hka_log WHERE uid=? AND ts>? AND (risk>=3 OR (ok=0 AND how IN ('2fa','passkey')))", (uid, now - 3 * 86400)).fetchone()['c']
     q('INSERT INTO hka_dev(uid,dh,name,ip,first,last,rev) VALUES(?,?,?,?,?,?,0) ON CONFLICT(uid,dh) DO UPDATE SET name=excluded.name,ip=excluded.ip,last=excluded.last,rev=0',
       (uid, dh, _uaname(), ip, now, now))
-    db().commit()
     _log(uid, dh, how, 1, risk, ', '.join(why))
     _okk(ak)
     out = {'token': _sign(uid, dh, 86400 if risk >= 3 else None), 'user': _pub(u)}
@@ -1861,7 +1912,8 @@ def create_app():
     app.add_url_rule('/', 'root', page)
     def _pg(**_k):
         return page()
-    for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>')):
+    for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>',
+                             '/auth', '/auth/login', '/auth/signup')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
     @app.route('/hka-app.js')
     def _hka_js():

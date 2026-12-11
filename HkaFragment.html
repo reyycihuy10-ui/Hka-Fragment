@@ -2586,7 +2586,7 @@ var alt=document.getElementById('aalt');
 function drawAlt(m){if(alt)alt.innerHTML=m==='up'?'Sudah punya akun? <button type="button">Masuk</button>':'Belum punya akun? <button type="button">Daftar</button>'}
 drawAlt('in');
 try{var _sa=setAm;window.setAm=function(m){_sa(m);drawAlt(m)};if(alt)alt.onclick=function(e){if(e.target.closest('button'))window.setAm(am==='up'?'in':'up')}}catch(e){}
-setTimeout(function(){try{if(sessionStorage.getItem('hka_skip')||localStorage.getItem('hka_tok'))return;if(typeof AUTH!=='undefined'&&AUTH.user)return;if(typeof openAuth==='function')openAuth('in')}catch(e){}},500)})();
+setTimeout(function(){try{if(sessionStorage.getItem('hka_skip')||localStorage.getItem('hka_tok'))return;if(typeof AUTH!=='undefined'&&AUTH.user)return;if(document.getElementById('au').classList.contains('on'))return;if(typeof openAuth==='function')openAuth('in')}catch(e){}},500)})();
 </script>
 <script>(function(){try{var a=window.HKA_API,o=a?new URL(a,location.href).origin:location.origin;document.querySelectorAll("a[data-lg]").forEach(function(x){x.href=o+x.getAttribute("data-lg")})}catch(e){}})();</script>
 <script>
@@ -2597,16 +2597,20 @@ const nid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math
 const cid=()=>{if(!AIC.cid){AIC.cid=(AIC.length&&localStorage.getItem('hka_cid'))||nid();try{localStorage.setItem('hka_cid',AIC.cid)}catch(e){}}return AIC.cid};
 const push=p=>{if(!qt&&location.pathname!==p)history.pushState(null,'',p)};
 const apply=path=>{qt=1;try{const m=(path||location.pathname).replace(/\/+$/,'').split('/').filter(Boolean),a=m[0]||'dash';
-if(a==='chat'){if(AIC.length&&!AIC.cid)AIC.cid=localStorage.getItem('hka_cid')||undefined;
+if(a!=='auth'&&$('#au').classList.contains('on'))pan($('#au'),0);
+if(a==='auth'){$('#ai').hidden=true;if(window.AUTH&&AUTH.user){setView('home');history.replaceState(null,'','/dash')}else openAuth(/^(signup|register|daftar)$/.test(m[1]||'')?'up':'in')}else if(a==='chat'){if(AIC.length&&!AIC.cid)AIC.cid=localStorage.getItem('hka_cid')||undefined;
 if(m[1]&&m[1]!==AIC.cid){const h=AIH.find(x=>x.id===m[1]);if(h&&!aiBusy){aiArch();AIH=AIH.filter(x=>x!==h);aiHs();AIC=h.m;AIC.cid=h.id;aiCs()}else toast(h?'Tunggu jawaban selesai dulu':'Chat tidak ditemukan')}
 openAi()}else{$('#ai').hidden=true;setView(R[a]||'home');if(a==='terminal'){const b=document.querySelector('#nv [data-t=tm]');if(b&&b.getAttribute('aria-pressed')!=='true')b.click()}}}finally{qt=0}};
 const sv=setView;setView=function(v){sv(v);push(V[v]||'/dash')};
 const oa=openAi;openAi=function(){oa();if(!$('#ai').hidden)push('/chat/'+cid())};
+const oh=openAuth;openAuth=function(m){oh(m);push(m==='up'?'/auth/signup':'/auth/login')};
+const sa=setAm;setAm=function(m){sa(m);if($('#au').classList.contains('on'))push(m==='up'?'/auth/signup':'/auth/login')};
+new MutationObserver(()=>{if(!$('#au').classList.contains('on')&&/^\/auth/.test(location.pathname))push(V[APP.dataset.view]||'/dash')}).observe($('#au'),{attributes:true,attributeFilter:['class']});
 $('#aiB').addEventListener('click',()=>push(V[APP.dataset.view]||'/dash'));
 const tb=document.querySelector('#nv [data-t=tm]');if(tb)tb.addEventListener('click',()=>setTimeout(()=>push(tb.getAttribute('aria-pressed')==='true'?'/terminal':(V[APP.dataset.view]||'/dash')),60));
 addEventListener('popstate',()=>apply());
 setInterval(()=>{if(!$('#ai').hidden&&/^\/chat/.test(location.pathname)){const p='/chat/'+cid();if(location.pathname!==p)history.replaceState(null,'',p)}},1500);
-if(!/^\/(dash)?$/.test(P0)){let n=0;const t=setInterval(()=>{if((window.AUTH&&AUTH.user)||!/^\/chat/.test(P0)||++n>20){clearInterval(t);apply(P0)}},250)}else qt=0;
+if(!/^\/(dash)?$/.test(P0)){let n=0;const t=setInterval(()=>{if((window.AUTH&&AUTH.user)||!(/^\/chat/.test(P0)||(/^\/auth/.test(P0)&&localStorage.getItem('hka_tok')))||++n>20){clearInterval(t);apply(P0)}},250)}else qt=0;
 }catch(e){console.error('router',e)}})();
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ai^=sf]');if(!b)return;e.preventDefault();e.stopPropagation();const a=b.dataset.ai;if(a==='sfa'){b.dataset.ps.split('|').forEach((q,i)=>setTimeout(()=>{const v=F[q]??F[HOME+'/'+q];if(typeof v==='string')saveBlob(q.split('/').pop(),v)},i*350));return}const p=b.dataset.p,c=F[p]??F[HOME+'/'+p];if(typeof c!=='string')return toast('Berkas tidak ditemukan');const n=p.split('/').pop();if(a==='sfd')saveBlob(n,c);else if(a==='sfc'){(navigator.clipboard?navigator.clipboard.writeText(c):Promise.reject()).then(()=>toast('Tersalin'),()=>toast('Gagal menyalin'))}else if(a==='sfp'){window.open(URL.createObjectURL(new Blob([c],{type:/\.html?$/i.test(n)?'text/html':'text/plain;charset=utf-8'})),'_blank')}},true);
 
