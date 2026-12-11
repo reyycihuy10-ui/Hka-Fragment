@@ -816,10 +816,32 @@ section#pf{position:absolute;z-index:50;left:0;right:0;bottom:0;max-height:94%;o
 [data-motion=off] *,[data-motion=off] *::before,[data-motion=off] *::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
 @media(prefers-reduced-motion:reduce){#vSet .sxs{animation:none}}
 #au .err{font-size:15px}
-/* sintaks khas Fragment */
-[data-theme=dark]{--kw:#F4A261;--kc:#F07FA8;--str:#8FD9A8;--num:#F7C873;--com:#7C8796;--fn:#7FB7FF;--tag:#FF8FA3;--at:#C3A6FF;--ec:#E6E8EC;--ty:#5EEAD4;--pp:#FDBA74;--bi:#FF9E7A;--op:#9FB4C9;--b0:#FFC857;--b1:#C792EA;--b2:#5CC8FF}
-[data-theme=light]{--kw:#B4540A;--kc:#C2255C;--str:#1B7F4B;--num:#9A6700;--com:#6B7280;--fn:#1D4ED8;--tag:#C2255C;--at:#6D28D9;--ec:#1F2328;--ty:#0F766E;--pp:#B45309;--bi:#C2410C;--op:#475569;--b0:#B7791F;--b1:#7E22CE;--b2:#0369A1}
-.kw{font-weight:600}.kc{font-weight:600;font-style:italic}.fn{font-weight:500}.tag{font-weight:600}.at{font-style:italic}.com{font-style:italic}
+/* sintaks: palet VS Code Dark+ / Light+ */
+[data-theme=dark]{--kw:#569CD6;--kc:#C586C0;--str:#CE9178;--num:#B5CEA8;--com:#6A9955;--fn:#DCDCAA;--tag:#569CD6;--at:#9CDCFE;--ec:#D4D4D4;--ty:#4EC9B0;--pp:#9CDCFE;--bi:#4EC9B0;--op:#D4D4D4;--b0:#FFD700;--b1:#DA70D6;--b2:#179FFF;--va:#9CDCFE;--cn:#4FC1FF}
+[data-theme=light]{--kw:#0000FF;--kc:#AF00DB;--str:#A31515;--num:#098658;--com:#008000;--fn:#795E26;--tag:#800000;--at:#E50000;--ec:#000000;--ty:#267F99;--pp:#001080;--bi:#267F99;--op:#000000;--b0:#0431FA;--b1:#319331;--b2:#7B3814;--va:#001080;--cn:#0070C1}
+.kw,.kc,.fn,.tag,.ty,.bi{font-weight:400}.kc,.at,.com{font-style:normal}.va,.pa,.pr{color:var(--va)}.cn{color:var(--cn)}
+[data-theme=dark] #ed,[data-theme=dark] #gut{background:#1E1E1E}[data-theme=dark] #gut{border-right-color:#1E1E1E}
+/* hka-lang: overlay diagnostik, bracket match, popup */
+#dx{position:absolute;top:0;left:0;white-space:pre;pointer-events:none;color:transparent;z-index:2;will-change:transform}
+.wrap-on #dx{right:0;white-space:pre-wrap;overflow-wrap:anywhere}.win #dx{display:none}
+.sq{text-decoration-line:underline;text-decoration-style:wavy;text-decoration-skip-ink:none;text-underline-offset:3px}
+.sq.er{text-decoration-color:#F14C4C}.sq.wa{text-decoration-color:#CCA700}.sq.in{text-decoration-color:#3794FF}.sq.hi{text-decoration-style:dotted;text-decoration-color:#8B8B8B}
+.bm{box-shadow:inset 0 0 0 1px #888;background:rgba(0,100,0,.14);border-radius:2px}
+.lsp{position:fixed;z-index:80;background:#252526;color:#CCCCCC;border:1px solid #454545;border-radius:4px;font:12.5px/1.5 var(--mono);box-shadow:0 2px 8px rgba(0,0,0,.36);max-width:min(520px,92vw)}
+[data-theme=light] .lsp{background:#F3F3F3;color:#333;border-color:#C8C8C8;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+.lsp[hidden]{display:none}
+#lsc .ls,#lsm .ls{max-height:216px;overflow:auto}
+.lsp .o{display:flex;align-items:center;gap:8px;padding:1px 8px;min-height:24px;cursor:pointer;white-space:nowrap}
+.lsp .o.on{background:#04395E;color:#fff}[data-theme=light] .lsp .o.on{background:#0060C0}
+.lsp .o small{margin-left:auto;padding-left:16px;opacity:.6}
+.lsp .ki{width:16px;text-align:center;font-weight:600}.ki.fn{color:#B180D7}.ki.va,.ki.pr{color:#75BEFF}.ki.ty{color:#EE9D28}.ki.kw,.ki.x{color:#999}
+.lsp .dt{border-top:1px solid #454545;padding:6px 8px;white-space:pre-wrap;max-height:160px;overflow:auto}
+#lsh,#lsg{padding:6px 10px;white-space:pre-wrap;max-height:300px;overflow:auto}
+#lsh .sg{color:var(--fn)}#lsh .dm{margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid #454545}
+#lsh .dm b{font-weight:400}#lsh .dm .er{color:#F14C4C}#lsh .dm .wa{color:#CCA700}#lsh .dm .in,#lsh .dm .hi{color:#3794FF}
+#lsg .ap{color:#18A3FF;font-weight:600}
+#lsb{position:absolute;z-index:4;width:20px;height:20px;padding:0;border:0;background:none;color:#FFCC00;cursor:pointer;display:grid;place-items:center}
+#lsb[hidden]{display:none}#lsb svg{width:16px;height:16px}
 /* ikon, nama, konfigurasi AI */
 .aiicb{border:0;background:none;padding:0;flex:none}.aiicb .ail{width:48px;height:48px;border-radius:10px}
 /* Komposer satu kartu: teks di atas, bilah alat di bawah (acuan xkiro AI Chat). Alasan: model, pengaturan, dan kirim tetap sejajar di satu baris. */
@@ -2578,7 +2600,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('.lgb');if(b)set(
 const go=()=>{document.documentElement.lang=L;walk(document.body);ui();mo.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:AT})};
 window.HKA_T=tr;window.HKA_LC=()=>L;window.HKA_LANG=()=>L;go()})();
 </script>
-<script src="/hka-app.js?v=1797000004"></script>
+<script src="/hka-app.js?v=1797000005"></script>
+<script src="/hka-lang.js?v=1"></script>
 <script>
 (function(){function skip(){try{sessionStorage.setItem('hka_skip','1')}catch(e){}}
 ['aG','aX'].forEach(function(i){var b=document.getElementById(i);b&&b.addEventListener('click',skip)});

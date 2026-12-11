@@ -27,7 +27,7 @@ Env (boleh di sugaapp.env):
   HKA_QUOTA            kuota per akun dalam byte (default 100000000 = 100 MB)
 Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
-import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
+import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
 import hka_crypto
 from flask import Blueprint, Flask, Response, abort, g, jsonify, make_response, request, send_file
@@ -1905,6 +1905,78 @@ def pkl():
         return err('Passkey tidak valid', 401)
     return jsonify(_finish(u, _dh(u['id'], _dev(d)), 'passkey'))
 # ===== /KEAMANAN =====
+# ===== LSP Python: Pyright (diagnostik), Jedi (saran/hover/parameter), Black (format). Semua opsional. =====
+_py_sem = threading.Semaphore(2)
+_py_hits = {}
+
+
+def _py_diag(text):
+    try:
+        compile(text, '<editor>', 'exec')
+    except SyntaxError as e:
+        l, c = max((e.lineno or 1) - 1, 0), max((e.offset or 1) - 1, 0)
+        return [{'l': l, 'c': c, 'el': l, 'ec': c + 1, 'sev': 'er', 'msg': e.msg, 'src': 'python'}]
+    pr = shutil.which('pyright')
+    if not pr:
+        return []
+    with _py_sem, tempfile.TemporaryDirectory() as td:
+        fp = os.path.join(td, 'main.py')
+        with open(fp, 'w', encoding='utf-8') as f:
+            f.write(text)
+        try:
+            js = json.loads(subprocess.run([pr, '--outputjson', fp], capture_output=True, text=True, timeout=30, cwd=td).stdout or '{}')
+        except Exception:
+            return []
+    sv = {'error': 'er', 'warning': 'wa', 'information': 'in'}
+    out = []
+    for x in js.get('generalDiagnostics', []):
+        a, b = x['range']['start'], x['range']['end']
+        out.append({'l': a['line'], 'c': a['character'], 'el': b['line'], 'ec': b['character'],
+                    'sev': sv.get(x.get('severity'), 'in'), 'msg': x.get('message', ''), 'src': 'pyright', 'code': x.get('rule', '')})
+    return out
+
+
+@bp.route('/api/lsp/py', methods=['POST'])
+def lsp_py():
+    k, now = request.remote_addr, time.time()
+    _py_hits[k] = [t for t in _py_hits.get(k, []) if now - t < 60]
+    if len(_py_hits[k]) >= 120:
+        return err('Terlalu banyak permintaan', 429)
+    _py_hits[k].append(now)
+    d = request.get_json(silent=True) or {}
+    op, text = d.get('op'), d.get('text')
+    if not isinstance(text, str) or len(text) > 200_000:
+        return err('Teks tidak valid')
+    ln, col = int(d.get('line') or 0) + 1, int(d.get('col') or 0)
+    try:
+        if op == 'diag':
+            return jsonify(d=_py_diag(text))
+        if op == 'fmt':
+            import black
+            return jsonify(text=black.format_str(text, mode=black.Mode(line_length=int(d.get('width') or 88))))
+        import jedi
+        s = jedi.Script(text)
+        if op == 'comp':
+            return jsonify(items=[{'l': c.name, 'k': c.type} for c in s.complete(ln, col)[:80]])
+        if op == 'hover':
+            ns = s.infer(ln, col) or s.help(ln, col)
+            if not ns:
+                return jsonify(None)
+            n, sg = ns[0], ns[0].get_signatures()
+            return jsonify(sig=sg[0].to_string() if sg else n.description, doc=n.docstring(raw=True)[:1500])
+        if op == 'sig':
+            ss = s.get_signatures(ln, col)
+            if not ss:
+                return jsonify(None)
+            g_ = ss[0]
+            return jsonify(pre=g_.name + '(', ps=[p.to_string() for p in g_.params], suf=')', act=g_.index or 0, doc=g_.docstring(raw=True)[:600])
+    except ImportError as e:
+        return err('Modul %s belum terpasang di server' % e.name, 501)
+    except Exception as e:
+        return err(str(e)[:300], 422)
+    return err('op tidak dikenal')
+
+
 def create_app():
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
@@ -1915,6 +1987,11 @@ def create_app():
     for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>',
                              '/auth', '/auth/login', '/auth/signup')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
+    @app.route('/hka-lang.js')
+    def _hka_lang_js():
+        r = send_file(os.path.join(HERE, 'hka-lang.js'), mimetype='application/javascript')
+        r.headers['Cache-Control'] = 'no-cache'
+        return r
     @app.route('/hka-app.js')
     def _hka_js():
         r = send_file(os.path.join(HERE, 'hka-app.js'), mimetype='application/javascript')

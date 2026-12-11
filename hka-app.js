@@ -50,8 +50,13 @@ const prop=css?CSSP:cfg?/^[ \t]*[\w.-]+(?=\s*[:=])/.source:l==='json'?/"(?:\\.|[
 const ty=js||l==='json'?/\b[A-Z][A-Za-z0-9_$]*\b/.source:css?/[.#][A-Za-z_][\w-]*|@[\w-]+|#[0-9a-fA-F]{3,8}\b/.source:l==='md'?/\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)|^\s*(?:[-*+]|\d+\.) /.source:N;
 const op=pl||l==='html'?N:/[+\-*\/%=<>!&|^~?:]+/.source;
 return RC[l]=new RegExp(`(${COM[l]||N})|(${l==='txt'||l==='md'?N:STR})|(${NUM})|(${KW[l]?'\\b(?:'+KW[l].split(' ').join('|')+')\\b':N})|(${l==='html'?/<\/?[a-zA-Z][\w-]*|\/?>/.source:N})|(${l==='html'?ATTR:pl?N:FN})|(${prop})|(${ty})|(${js?BI:N})|(${op})|([()\\[\\]{}])`,'gm')}
-function hl(t,l){const r=rx(l);r.lastIndex=0;let o='',i=0,m,d=0;while((m=r.exec(t))){if(!m[0]){r.lastIndex++;continue}let c;if(m[1])c=l==='md'?'fn':'com';else if(m[2])c='str';else if(m[3])c='num';else if(m[4])c=CTRL.test(m[0])?'kc':'kw';else if(m[5])c='tag';else if(m[6])c=l==='html'?'at':'fn';else if(m[7])c='pp';else if(m[8])c=l==='md'?(m[0][0]==='*'?'kw':m[0][0]==='`'?'str':m[0][0]==='['?'at':'num'):'ty';else if(m[9])c='bi';else if(m[10])c='op';else{const b=m[0];if('([{'.includes(b)){c='b'+(d%3);d++}else{d=Math.max(0,d-1);c='b'+(d%3)}}
-o+=E(t.slice(i,m.index))+`<i class="${c}">${E(m[0])}</i>`;i=r.lastIndex}return o+E(t.slice(i))}
+/* semantic: SEM={t,m:Map(offset->[len,kelas])} diisi hka-lang.js; tanpa SEM identifier diwarnai sebagai variabel */
+var SEM=null;const IDL=new Set(['js','py','c','sh']);
+function idc(w,a,sm,l){const k=sm&&sm.get(a);if(k&&k[0]===w.length)return k[1];return l==='py'&&(w==='self'||w==='cls')?'kw':'va'}
+function gap(t,a,b,l,sm){const s=t.slice(a,b);if(!IDL.has(l))return E(s);return s.replace(/([A-Za-z_$][\w$]*)|[^A-Za-z_$]+/g,(x,w,o)=>w?`<i class="${idc(w,a+o,sm,l)}">${w}</i>`:E(x))}
+function hl(t,l){const r=rx(l),sm=SEM&&SEM.t===t?SEM.m:null;r.lastIndex=0;let o='',i=0,m,d=0;while((m=r.exec(t))){if(!m[0]){r.lastIndex++;continue}let c;if(m[1])c=l==='md'?'fn':'com';else if(m[2])c='str';else if(m[3])c='num';else if(m[4])c=CTRL.test(m[0])?'kc':'kw';else if(m[5])c='tag';else if(m[6])c=l==='html'?'at':'fn';else if(m[7])c='pp';else if(m[8])c=l==='md'?(m[0][0]==='*'?'kw':m[0][0]==='`'?'str':m[0][0]==='['?'at':'num'):'ty';else if(m[9])c='bi';else if(m[10])c='op';else{const b=m[0];if('([{'.includes(b)){c='b'+(d%3);d++}else{d=Math.max(0,d-1);c='b'+(d%3)}}
+if(sm&&(c==='fn'||c==='ty'||c==='pp'||c==='bi')){const k=sm.get(m.index);if(k&&k[0]===m[0].length)c=k[1]}
+o+=gap(t,i,m.index,l,sm)+`<i class="${c}">${E(m[0])}</i>`;i=r.lastIndex}return o+gap(t,i,t.length,l,sm)}
 /* storage */
 function flush(){if(!cur)return;F[cur]=LL?LL.join('\n'):ta.value}
 function wg(){const f={};let tt_=0,n_=0;for(const k in F)if(F[k].length<8e5&&n_<40&&(tt_+=F[k].length)<=4e6){f[k]=F[k];n_++}localStorage.setItem('hka',JSON.stringify({S,F:f,D:[...D],open:OP,cur,rec}))}
@@ -1517,7 +1522,7 @@ function bal(x){x=x.replace(/\/\*[\s\S]*?\*\/|\/\/.*|"(?:\\.|[^"\\\n])*"|'(?:\\.
 function fin(){R.sort((a,b)=>(a.sev===b.sev?0:a.sev==='er'?-1:1)||a.line-b.line);return{R,ok,er:R.filter(x=>x.sev==='er').length,wa:R.filter(x=>x.sev==='wa').length}}}
 var LTt;function lintSoon(){clearTimeout(LTt);LTt=setTimeout(runLint,600)}
 const LINTL=new Set(['html','js','json','css']);
-function runLint(){if(!cur)return;const lg=lang(cur),t=F[cur]||'';if(!LINTL.has(lg)||t.length>3e5){LR=null;return}const r=lint(t,lg);LR={p:cur,t,...r};st()}
+function runLint(){if(!cur||(typeof lsOwn==='function'&&lsOwn(cur)))return;const lg=lang(cur),t=F[cur]||'';if(!LINTL.has(lg)||t.length>3e5){LR=null;return}const r=lint(t,lg);LR={p:cur,t,...r};st()}
 function lbadge(){if(!cur||!LR||LR.p!==cur)return'<span></span>';const k=LR.er?'er':LR.wa?'wa':'ok',ic=LR.er?'ic-er':LR.wa?'ic-wa':'ic-ok',tx=LR.er?`${LR.er} error`+(LR.wa?` · ${LR.wa} peringatan`:''):LR.wa?`${LR.wa} peringatan`:'Benar';return`<button id="lb" class="lbg ${k}" aria-label="Periksa kode: ${tx}"><svg class="i"><use href="#${ic}"/></svg>${tx}</button>`}
 function openLint(){setView('editor');if(!cur)return toast('Tidak ada berkas terbuka');flush();const lg=lang(cur);if(!LINTL.has(lg))return toast('Pemeriksa mendukung HTML, JS, CSS, JSON');runLint();const r=LR,ic={er:'ic-er',wa:'ic-wa',ok:'ic-ok'};
 $('#lpS').innerHTML=`<span class="lc er"><svg class="i"><use href="#ic-er"/></svg>${r.er} error</span><span class="lc wa"><svg class="i"><use href="#ic-wa"/></svg>${r.wa} peringatan</span><span class="lc ok"><svg class="i"><use href="#ic-ok"/></svg>${r.ok.length} benar</span>`;
