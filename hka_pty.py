@@ -6,8 +6,7 @@ Tanpa WebSocket dan tanpa dependensi baru; jalan di Flask threaded/gthread.
 Keamanan:
 - Hanya admin (auth milik hka_host), sesi terikat ke uid pemilik, id sesi acak 128 bit.
 - Shell berjalan di dalam bwrap (hanya workspace pengguna yang terlihat).
-- Tanpa bwrap, shell HANYA jalan bila pemilik server set HKA_TERM_UNSAFE=1
-  (shell memakai hak akses proses server, tanpa isolasi antar pengguna).
+- Tanpa bwrap, shell TIDAK jalan (fail closed, tidak ada opsi tanpa isolasi).
 - Batas: sesi per pengguna, sesi total, memori, jumlah proses, idle, umur sesi.
 """
 import base64
@@ -37,7 +36,6 @@ LIFE = H._i('HKA_TERM_LIFE_H', 12) * 3600
 MEM = H._i('HKA_TERM_MEM_MB', 384) * H.MB
 PROCS = H._i('HKA_TERM_PROCS', 64)
 RING = 262144
-UNSAFE = H.E('HKA_TERM_UNSAFE') == '1'
 
 LAUNCH = 'import os,fcntl,termios,sys\nos.setsid()\nfcntl.ioctl(0,termios.TIOCSCTTY,0)\nos.execvp(sys.argv[1],sys.argv[1:])'
 PS1 = '\\[\\e[32m\\]\\w\\[\\e[0m\\] \\$ '
@@ -56,7 +54,7 @@ class Sess:
         s.fdl = threading.Lock()
         s.t0 = s.last = time.time()
         s.dead, s.code, s.dead_at = False, None, 0
-        s.sids = set() if H._iso() == 'bwrap' else {p.pid}
+        s.sids = set()
         s.cols = s.rows = 0
 
     def put(s, b):
@@ -101,9 +99,7 @@ def state():
     iso = H._iso()
     if iso == 'bwrap':
         return {'ok': True, 'iso': 'bwrap', 'why': ''}
-    if UNSAFE:
-        return {'ok': True, 'iso': 'none', 'why': 'Tanpa isolasi (HKA_TERM_UNSAFE=1): shell memakai hak akses proses server dan bisa membaca berkas server dan pengguna lain.'}
-    return {'ok': False, 'iso': iso, 'why': 'Terminal penuh butuh isolasi bwrap, tidak tersedia di server ini. Jika server hanya dipakai pemilik tepercaya, set HKA_TERM_UNSAFE=1.'}
+    return {'ok': False, 'iso': iso, 'why': 'Terminal penuh butuh isolasi bwrap, tidak tersedia di server ini.'}
 
 
 def _rd(pid):

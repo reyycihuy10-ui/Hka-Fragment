@@ -26,7 +26,7 @@ F = [
     ('editor', 'Code Editor', 'Edit seluruh bahasa pemrograman', True, 'tidak', [], [],
      'Berjalan di browser; menyunting teks apa pun. Sorotan sintaks hanya untuk bahasa yang dikenali editor.', False),
     ('terminal', 'Terminal', 'Jalankan command dan shell', True, 'keras', ['bash', 'sh'], ['bash', 'sh', 'python3', 'node'],
-     'Gerbang: /host/exec, /exec_stream, /pty. Shell nyata (PTY) hanya jika server punya bwrap atau HKA_TERM_UNSAFE=1.', True),
+     'Gerbang: /host/exec, /exec_stream, /pty. Semua eksekusi dan shell nyata (PTY) hanya jika server punya bwrap.', True),
     ('git', 'Git', 'Clone, commit, branch, merge, push', True, 'keras', ['git'], ['git'],
      'Perintah git lewat server (keras) dan shell interaktif (lunak). Clone/push butuh jaringan; push butuh kredensial di URL remote (tanpa SSH key).', True),
     ('packages', 'Package Manager', 'npm, pnpm, yarn, pip, cargo, dll.', True, 'keras', ['npm', 'pip', 'pnpm', 'yarn', 'cargo'], ['npm', 'npx', 'pnpm', 'yarn', 'pip', 'cargo'],
@@ -83,6 +83,8 @@ def deny(key):
 def deny_cmd(c, r):
     """Gerbang untuk exec_line: kembalikan pesan bila perintah butuh fitur yang dicabut."""
     k = CMD2PERM.get(c)
+    if c in ('python', 'python3') and '-m' in r and r[r.index('-m') + 1:][:1] in (['pip'], ['ensurepip']):
+        k = 'packages'
     if c == 'host' and r:
         k = HOST_SUB.get(r[0])
     return deny(k) if k else None

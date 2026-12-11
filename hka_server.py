@@ -29,6 +29,7 @@ Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
+import hka_crypto
 from flask import Blueprint, Flask, Response, abort, g, jsonify, make_response, request, send_file
 try:
     from dotenv import load_dotenv
@@ -149,7 +150,7 @@ def _merge_dupes():
                 if not keep[1] and o[1]:
                     cur.execute('UPDATE hka_users SET pw_hash=' + ph + ', pw_salt=' + ph + ' WHERE id=' + ph, (o[1], o[2], kid))
                 if not keep[3] and o[3]:
-                    cur.execute('UPDATE hka_users SET ai_set=' + ph + ', ai_ts=' + ph + ' WHERE id=' + ph, (o[3], o[4], kid))
+                    cur.execute('UPDATE hka_users SET ai_set=' + ph + ', ai_ts=' + ph + ' WHERE id=' + ph, (hka_crypto.rebind(oid, kid, o[3]), o[4], kid))
                 cur.execute('UPDATE hka_links SET uid=' + ph + ' WHERE uid=' + ph, (kid, oid))
                 cur.execute('DELETE FROM hka_users WHERE id=' + ph, (oid,))
                 src, dst = os.path.join(DATA, str(oid)), os.path.join(DATA, str(kid))
@@ -170,6 +171,14 @@ try:
     _init()
 except Exception as e:  # app tetap hidup, error tampil di /hka/health
     INIT_ERR = (type(e).__name__ + ': ' + str(e)).replace(URL, '***')[:300]
+if not INIT_ERR and os.environ.get('HKA_ENC_MIGRATE') == '1':
+    try:
+        _c = _connect()
+        _n, _bad = hka_crypto.migrate(_c, PG, os.path.join(os.path.abspath(os.environ.get('HKA_HOST_DIR') or os.path.join(HERE, 'hostdata')), '.copilot_auth'))
+        _c.close()
+        print('migrasi enkripsi: diubah %d, gagal %d' % (_n, len(_bad)), flush=True)
+    except Exception as e:
+        print('migrasi enkripsi gagal:', type(e).__name__, flush=True)
 
 
 def db():
@@ -303,7 +312,7 @@ class _NoRedir(urllib.request.HTTPRedirectHandler):
 
 
 _opener = urllib.request.build_opener(_NoRedir)
-_AIH = {'content-type', 'authorization', 'x-api-key', 'anthropic-version', 'anthropic-dangerous-direct-browser-access', 'x-goog-api-key'}
+_AIH = {'content-type', 'authorization', 'x-api-key', 'anthropic-version', 'anthropic-dangerous-direct-browser-access', 'x-goog-api-key', 'x-subscription-token'}
 
 
 def _pubhost(h):
@@ -362,22 +371,54 @@ def ai_settings():
     if request.method == 'GET':
         r = q('SELECT ai_set, ai_ts FROM hka_users WHERE id=?', (u['id'],)).fetchone()
         try:
-            d = json.loads(r['ai_set']) if r and r['ai_set'] else None
+            d = hka_crypto.public(json.loads(r['ai_set'])) if r and r['ai_set'] else None
         except Exception:
             d = None
         return jsonify(data=d, ts=int((r['ai_ts'] if r else 0) or 0))
     d = request.get_json(silent=True) or {}
-    raw = json.dumps(d.get('data') or {}, separators=(',', ':'))
-    if len(raw) > 200000:
+    inc = d.get('data') or {}
+    if len(json.dumps(inc)) > 200000:
         return err('Pengaturan terlalu besar.', 413)
+    r = q('SELECT ai_set FROM hka_users WHERE id=?', (u['id'],)).fetchone()
+    try:
+        old = json.loads(r['ai_set']) if r and r['ai_set'] else {}
+    except Exception:
+        old = {}
+    try:
+        new, skipped = hka_crypto.merge_for_store(u['id'], inc, old)
+    except hka_crypto.CryptoError as ex:
+        return err(str(ex), 503)
+    raw = json.dumps(new, separators=(',', ':'))
     q('UPDATE hka_users SET ai_set=?, ai_ts=? WHERE id=?', (raw, int(d.get('ts') or time.time() * 1000), u['id']))
     db().commit()
-    return jsonify(ok=True)
+    return jsonify(ok=True, data=hka_crypto.public(new), skipped=skipped)
+
+
+def _fill_keys(uid, u, hd):
+    """Ganti 'hkaref:' dengan key asli (hanya di memori backend). -> (url, headers, key yang dipakai)"""
+    if hka_crypto.REF not in urllib.parse.unquote(u + ' ' + ' '.join(hd.values())):
+        return u, hd, []
+    r = q('SELECT ai_set FROM hka_users WHERE id=?', (uid,)).fetchone()
+    return hka_crypto.resolve(uid, json.loads(r['ai_set']) if r and r['ai_set'] else {}, u, hd)
+
+
+class _Redacted:
+    """Respons error provider bisa memantulkan key: sensor sebelum diteruskan."""
+    def __init__(self, r, keys_):
+        b = r.read(65536)
+        for k in keys_:
+            b = b.replace(k.encode(), b'[disensor]')
+        self.code = getattr(r, 'status', None) or r.code
+        self.headers = r.headers
+        self._b = io.BytesIO(b)
+        r.close()
+        self.read, self.close = self._b.read, self._b.close
 
 
 @bp.route('/api/ai-proxy', methods=['POST'])
 def ai_proxy():
-    if not _user():
+    usr = _user()
+    if not usr:
         return err('Login akun Hka dulu untuk memakai relay AI.', 401)
     d = request.get_json(silent=True) or {}
     u = d.get('url') or ''
@@ -389,11 +430,17 @@ def ai_proxy():
     body = d.get('body')
     data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
     try:
+        u, hd, used = _fill_keys(usr['id'], u, hd)
+    except hka_crypto.CryptoError as ex:
+        return err(str(ex), 400)
+    try:
         r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=300)
     except urllib.error.HTTPError as e:
         r = e
     except Exception:
         return err('Relay gagal terhubung ke provider.', 502)
+    if used and (getattr(r, 'status', None) or r.code) >= 400:
+        r = _Redacted(r, used)
     ctype = r.headers.get('Content-Type', 'application/json')
     sse = 'event-stream' in ctype
     qu, stop = queue.Queue(), threading.Event()
@@ -462,7 +509,7 @@ def _job_run(j, r):
             pass
 
 
-def _job_start(j, u, m, hd, data):
+def _job_start(j, u, m, hd, data, used=()):
     j['t0'] = time.time()
     j['h'] = urllib.parse.urlparse(u).hostname
     try:
@@ -484,6 +531,8 @@ def _job_start(j, u, m, hd, data):
             j['done'] = True
             j['cv'].notify_all()
         return
+    if used and (getattr(r, 'status', None) or r.code) >= 400:
+        r = _Redacted(r, used)
     j['tc'] = time.time() - j['t0']
     with j['cv']:
         j['status'] = getattr(r, 'status', None) or r.code
@@ -506,6 +555,10 @@ def ai_job_start():
     hd = {k: str(v) for k, v in (d.get('headers') or {}).items() if k.lower() in _AIH}
     body = d.get('body')
     data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
+    try:
+        u, hd, used = _fill_keys(usr['id'], u, hd)
+    except hka_crypto.CryptoError as ex:
+        return err(str(ex), 400)
     _job_reap()
     with _JLOCK:
         if sum(1 for j in _JOBS.values() if j['uid'] == usr['id'] and not j['done']) >= 4:
@@ -514,7 +567,7 @@ def ai_job_start():
         j = {'uid': usr['id'], 'ts': time.time(), 'buf': bytearray(), 'cv': threading.Condition(), 'status': None,
              'ctype': '', 'done': False, 'stop': threading.Event(), 'err': ''}
         _JOBS[jid] = j
-    threading.Thread(target=_job_start, args=(j, u, m, hd, data), daemon=True).start()
+    threading.Thread(target=_job_start, args=(j, u, m, hd, data, used), daemon=True).start()
     return jsonify(id=jid)
 
 

@@ -229,17 +229,22 @@ def _stat(pid):
 
 
 def _members(pgid):
-    o = []
+    al = {}
     try:
         for x in os.listdir('/proc'):
             if x.isdigit():
                 s = _stat(int(x))
-                if s and s['pgrp'] == pgid and s['state'] != 'Z':
+                if s and s['state'] != 'Z':
                     s['pid'] = int(x)
-                    o.append(s)
+                    al[s['pid']] = s
     except Exception:
         pass
-    return o
+    ids = {i for i, s in al.items() if s['pgrp'] == pgid}
+    while True:   # keturunan yang pindah sesi/grup tetap dihitung
+        more = {i for i, s in al.items() if s['ppid'] in ids and i not in ids}
+        if not more:
+            return [al[i] for i in ids]
+        ids |= more
 
 
 def _alive(run):
@@ -281,41 +286,89 @@ def _env_for(uid, cwd, extra=None):
     return e
 
 
-def _wrap(argv, cwd, env, net=True, root=None, tty=False):
-    if _iso() == 'bwrap':
-        b = ['bwrap', '--unshare-pid', '--unshare-ipc', '--unshare-uts'] + (['--die-with-parent'] if tty else ['--new-session']) + ['--ro-bind', '/usr', '/usr']
-        for p in ('/lib', '/lib64', '/bin', '/sbin', '/etc/ssl', '/etc/ca-certificates', '/etc/resolv.conf', '/etc/hosts', '/etc/alternatives'):
-            if os.path.exists(p):
-                b += ['--ro-bind', p, p]
-        b += ['--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--bind', cwd, cwd, '--chdir', cwd, '--clearenv']
-        if root:
-            b += ['--bind', os.path.join(root, '.hka', 'npm'), os.path.join(root, '.hka', 'npm')]
-        if not net:
-            b += ['--unshare-net']
-        for k, v in env.items():
-            b += ['--setenv', k, v]
-        return b + argv, {'PATH': env['PATH']}
-    return argv, env
+class SandboxError(ValueError):
+    """Isolasi tidak tersedia: tidak ada eksekusi (fail closed, tanpa fallback)."""
+
+
+FG_MEM = _i('HKA_HOST_FG_MEM_MB', 256)
+FG_PROCS = _i('HKA_HOST_FG_PROCS', 64)
+RO_SYS = ('/lib', '/lib64', '/bin', '/sbin', '/etc/ssl', '/etc/ca-certificates', '/etc/resolv.conf', '/etc/hosts', '/etc/alternatives')
+
+
+def _exposed():
+    """True bila folder server/data berada di dalam path sistem yang di-mount ke sandbox."""
+    for d in (HERE, HOME, os.environ.get('HKA_DATA') or HERE):
+        d = os.path.realpath(d) + os.sep
+        if any(d.startswith(os.path.realpath(r) + os.sep) for r in ('/usr',) + RO_SYS if os.path.isdir(r)):
+            return True
+    return False
+
+
+def _bw(argv, cwd, env, net, root=None, tty=False, die=False, cpu=0, size=False):
+    b = ['bwrap', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-cgroup-try', '--cap-drop', 'ALL']
+    if die:   # jangan untuk PTY: PDEATHSIG ikut thread request yang segera selesai
+        b += ['--die-with-parent']
+    b += ['--ro-bind', '/usr', '/usr']
+    for p in RO_SYS:
+        if os.path.exists(p):
+            b += ['--ro-bind', p, p]
+    if os.path.isdir('/etc/ssl/private'):
+        b += ['--tmpfs', '/etc/ssl/private']
+    b += ['--proc', '/proc', '--dev', '/dev'] + (['--size', str(64 * MB)] if size else []) + ['--tmpfs', '/tmp', '--bind', cwd, cwd]
+    if os.path.isdir(os.path.join(cwd, '.hka')):
+        b += ['--tmpfs', os.path.join(cwd, '.hka')]   # state/env/log hosting tidak boleh terlihat
+    if root:
+        b += ['--bind', os.path.join(root, '.hka', 'npm'), os.path.join(root, '.hka', 'npm')]
+    b += ['--chdir', cwd, '--clearenv']
+    if not net:
+        b += ['--unshare-net']
+    for k, v in env.items():
+        b += ['--setenv', k, v]
+    # batas per proses; RAM total & jumlah proses diawasi dari luar (_watch / _check)
+    lim = 'ulimit -c 0; ulimit -n 1024; ulimit -f %d; ' % (LIM['disk'] * 2048)
+    if cpu:
+        lim += 'ulimit -t %d; ' % cpu
+    return b + ['/bin/sh', '-c', '{ ' + lim + '} 2>/dev/null; exec "$@"', 'sh'] + argv
+
+
+def _wrap(argv, cwd, env, net=False, root=None, tty=False, die=False, cpu=0):
+    if _iso() != 'bwrap':
+        raise SandboxError('Eksekusi ditolak: sandbox bubblewrap (bwrap) tidak tersedia atau gagal uji di server ini.')
+    return _bw(argv, cwd, env, net, root, tty, die, cpu, _ISO.get('size', False)), {'PATH': env['PATH']}
 
 
 def _iso():
     if 'm' in _ISO:
         return _ISO['m']
-    m = 'rlimit'
+    m = 'none'
     try:
-        if shutil.which('bwrap'):
-            _ISO['m'] = 'rlimit'
+        if shutil.which('bwrap') and not _exposed():
             td = os.path.join(HOME, '.probe')
             os.makedirs(td, exist_ok=True)
             env = {'PATH': _paths_env(), 'HOME': td}
-            _ISO['m'] = 'bwrap'
-            a, e = _wrap([sys.executable, '-c', 'print(1)'], td, env, True)
-            r = subprocess.run(a, env=e, capture_output=True, timeout=10, cwd=td)
-            m = 'bwrap' if r.returncode == 0 and r.stdout.strip() == b'1' else 'rlimit'
+            for size in (True, False):   # --size butuh bwrap baru
+                a = _bw([shutil.which('python3') or sys.executable, '-c', 'print(1)'], td, env, False, size=size)
+                r = subprocess.run(a, env={'PATH': env['PATH']}, capture_output=True, timeout=10, cwd=td)
+                if r.returncode == 0 and r.stdout.strip() == b'1':
+                    m, _ISO['size'] = 'bwrap', size
+                    break
     except Exception:
-        m = 'rlimit'
+        m = 'none'
     _ISO['m'] = m
     return m
+
+
+def _watch(p):
+    """Batas RAM total & jumlah proses untuk perintah foreground."""
+    while p.poll() is None:
+        ms = _members(p.pid)
+        if sum(x['rss'] for x in ms) > FG_MEM * MB or len(ms) > FG_PROCS:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except Exception:
+                pass
+            return
+        time.sleep(0.3)
 
 
 def _limits(pid):
@@ -348,7 +401,7 @@ def _spawn(uid, name, cfg):
         raise ValueError('kuota disk habis')
     argv = _mkcmd(cfg)
     env = _env_for(uid, cwd, _renv(uid, name))
-    a, e = _wrap(argv, cwd, env, cfg.get('net', True), _root(uid))
+    a, e = _wrap(argv, cwd, env, cfg.get('net', True), _root(uid))   # SandboxError bila tak terisolasi
     lf = open(_logp(uid, name), 'ab')
     lf.write(('\n[hka] mulai %s: %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), ' '.join(cfg['cmd']))).encode())
     lf.flush()
@@ -756,7 +809,7 @@ def caps(force=False):
         pass
     add('cgroup', 'Batas resource dari platform (cgroup)', bool(cg), cg or 'tidak terbaca; batas hanya lewat pemantauan')
     iso = _iso()
-    add('iso', 'Isolasi kuat (bwrap: pid/mount namespace)', iso == 'bwrap', 'aktif' if iso == 'bwrap' else 'tidak tersedia: program berjalan sebagai user OS yang sama dengan server')
+    add('iso', 'Isolasi kuat (bwrap: pid/mount namespace)', iso == 'bwrap', 'aktif' if iso == 'bwrap' else 'tidak tersedia: semua eksekusi kode ditolak', True)
     mp = os.path.join(HOME, '.hka_probe.json')
     pr = _rj(mp, {'boots': []})
     bid = '%s-%d' % (socket.gethostname(), int(BOOT))
@@ -933,11 +986,14 @@ def _fg_live(p, sk, timeout):
 def _fg(uid, cwd, argv, timeout=30, extra=None):
     cw = _safe(uid, cwd)
     env = _env_for(uid, cw, extra)
-    a, e = _wrap(argv, cw, env, True, _root(uid))
+    # agent: tanpa network, kecuali paket/git yang disetujui pengguna
+    net = not getattr(_TL, 'agent', False) or getattr(_TL, 'netok', False)
+    a, e = _wrap(argv, cw, env, net, _root(uid), die=True, cpu=timeout + 5)
     sk = getattr(_TL, 'sk', None)
     try:
         p = subprocess.Popen(a, cwd=cw, env=e, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE if sk is not None else subprocess.STDOUT, start_new_session=True)
         _limits(p.pid)
+        threading.Thread(target=_watch, args=(p,), daemon=True).start()
         if sk is not None:
             return _fg_live(p, sk, timeout)
         try:
@@ -1226,7 +1282,7 @@ def exec_line(uid, cwd, line, user):
         import hka_perm
         dn = hka_perm.deny_cmd(c, r)
     except ImportError:
-        dn = None
+        dn = 'Modul hak akses tidak bisa dimuat.' if _state().get('perms_off') and c != 'help' else None
     if dn:
         raise ValueError(dn)
     if c in ('python', 'python3') and r[:1] in (['--version'], ['-V']):
@@ -1236,6 +1292,10 @@ def exec_line(uid, cwd, line, user):
         return HELP, cwd, False
     if c == 'clear':
         return '', cwd, True
+    if getattr(_TL, 'agent', False):
+        if c == 'host' and r[:1] not in ([], ['caps'], ['ps'], ['logs'], ['help']):
+            raise ValueError('AI Agent tidak boleh mengubah hosting. Jalankan sendiri lewat terminal.')
+        _TL.netok = _TL.netok and c in ('pip', 'npm', 'git')
     if c == 'host':
         return _host(uid, cwd, r, user), cwd, False
     if not st.get('enabled'):
@@ -1382,7 +1442,8 @@ def exec_line(uid, cwd, line, user):
             cw = _safe(uid, cwd)
             for key, val, ev in (('user.name', (user.get('username') or 'hka'), 'NAME'), ('user.email', '%s@hka.local' % (user.get('username') or 'hka'), 'EMAIL')):
                 try:
-                    have = subprocess.run([exe, 'config', '--get', key], cwd=cw, capture_output=True, text=True, timeout=5).stdout.strip()
+                    ga, ge = _wrap([exe, 'config', '--get', key], cw, _env_for(uid, cw), False, _root(uid), die=True)
+                    have = subprocess.run(ga, env=ge, cwd=cw, capture_output=True, text=True, timeout=5).stdout.strip()
                 except Exception:
                     have = ''
                 if not have:
@@ -1501,8 +1562,8 @@ def _pdeny(key):
     try:
         import hka_perm
         return hka_perm.deny(key)
-    except ImportError:
-        return None
+    except ImportError:   # modul hilang: pencabutan yang sudah ada tetap ditegakkan
+        return 'Modul hak akses tidak bisa dimuat.' if key in (_state().get('perms_off') or {}) else None
 
 
 def _pty_state():
@@ -1610,12 +1671,16 @@ def attach(bp, user_fn, err):
         cwd = str(d.get('cwd') or '')
         if _safe(u['id'], cwd) is None:
             cwd = ''
+        _TL.agent = bool(d.get('agent'))
+        _TL.netok = _TL.agent and d.get('approved') is True
         try:
             out, ncwd, clr = exec_line(u['id'], cwd, line, u)
         except ValueError as ex:
             out, ncwd, clr = str(ex), cwd, False
         except Exception as ex:
             out, ncwd, clr = 'Error: %s' % ex, cwd, False
+        finally:
+            _TL.agent = _TL.netok = False
         if line.split()[:1] and line.split()[0] == 'host' and 'env' in line.split()[:3] and ' set ' in line:
             line = re.sub(r'(set\s+\S+?=).*', r'\1***', line)
         _audit(u['id'], 'exec', line)
@@ -1633,6 +1698,8 @@ def attach(bp, user_fn, err):
 
         def work():
             _TL.sk = sk
+            _TL.agent = bool(d.get('agent'))
+            _TL.netok = _TL.agent and d.get('approved') is True
             try:
                 res['r'] = exec_line(uid, cwd, line, u)
             except ValueError as ex:

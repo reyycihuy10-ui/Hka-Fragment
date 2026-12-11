@@ -21,6 +21,7 @@ from functools import wraps
 
 from flask import Response, jsonify, request
 
+import hka_crypto
 import hka_host as H
 
 E = os.environ.get
@@ -208,13 +209,17 @@ def _load(uid):
     if st['token'] is None:
         try:
             d = json.load(open(_tpath(uid)))
-            st['token'], st['login'] = d.get('token'), d.get('login', '')
+            st['token'], st['login'] = hka_crypto.unseal(d.get('token'), uid), d.get('login', '')
         except Exception:
             st['token'] = ''
     return st
 
 
 def _save(uid, tok, login):
+    if tok:
+        if not hka_crypto.available():   # fail closed: token hanya di memori, tidak ditulis plaintext
+            return
+        tok = hka_crypto.seal(tok, uid)
     os.makedirs(AUTH_DIR, exist_ok=True)
     os.chmod(AUTH_DIR, 0o700)
     fd = os.open(_tpath(uid), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -385,7 +390,11 @@ def _tools(uid):
         if not f or not os.path.isfile(f):
             return 'ERROR: file tidak ditemukan: %s' % a[1]
         H._audit(uid, 'copilot', 'run ' + line[:200])
-        out = H._fg(uid, 'workspace', H._mkcmd({'cmd': [a[0], os.path.relpath(f, H._safe(uid, 'workspace'))] + a[2:]}), 30)
+        H._TL.agent, H._TL.netok = True, False   # agent: tanpa network
+        try:
+            out = H._fg(uid, 'workspace', H._mkcmd({'cmd': [a[0], os.path.relpath(f, H._safe(uid, 'workspace'))] + a[2:]}), 30)
+        finally:
+            H._TL.agent = False
         return H._cap(out) or '(tanpa output)'
 
     async def t_delete(p, *a):
