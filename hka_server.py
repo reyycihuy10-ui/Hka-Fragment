@@ -359,6 +359,23 @@ def _verify(tok):
         return None
 
 
+def _tk_make(uid, path, ttl=600):
+    body = base64.urlsafe_b64encode(json.dumps({'u': uid, 'p': path, 'e': int(time.time()) + ttl}).encode()).decode().rstrip('=')
+    return body + '.' + hmac.new(SECRET, ('dl:' + body).encode(), hashlib.sha256).hexdigest()
+
+
+def _tk_uid(k, path):
+    """Tiket unduh sekali-bentuk: terikat ke path, umur pendek. Balikkan uid atau None."""
+    try:
+        body, sig = k.split('.')
+        if not hmac.compare_digest(sig, hmac.new(SECRET, ('dl:' + body).encode(), hashlib.sha256).hexdigest()):
+            return None
+        d = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
+        return d['u'] if d['e'] > time.time() and d['p'] == path else None
+    except Exception:
+        return None
+
+
 def _user(pending=False):
     h = request.headers.get('Authorization', '')
     uid = _verify(h[7:] if h.startswith('Bearer ') else request.args.get('t', ''))
@@ -1318,11 +1335,32 @@ def files_put():
     return jsonify(ok=True)
 
 
-@bp.get('/api/zip')
-def zip_all():
+@bp.post('/api/dl-ticket')
+def dl_ticket():
     u = _user()
     if not u:
         return err('Belum masuk', 401)
+    p = (request.get_json(silent=True) or {}).get('path', '')
+    if not isinstance(p, str) or not p or len(p) > 1000:
+        return err('Path tidak valid')
+    return jsonify(k=_tk_make(u['id'], p))
+
+
+@bp.post('/api/logout')
+def logout():
+    # token tanpa status di server; klien membuangnya. Endpoint ini hanya konfirmasi.
+    return jsonify(ok=True)
+
+
+@bp.get('/api/zip')
+def zip_all():
+    uid = _tk_uid(request.args.get('k', ''), '*zip') if request.args.get('k') else None
+    if not uid:
+        u = _user()
+        if not u:
+            return err('Belum masuk', 401)
+        uid = u['id']
+    u = {'id': uid}
     buf = tempfile.TemporaryFile()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for r in q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall():
@@ -1397,10 +1435,14 @@ def blob_put():
 
 @bp.get('/api/blob')
 def blob_get():
-    u = _user()
-    if not u:
-        return err('Belum masuk', 401)
     p = request.args.get('path', '')
+    uid = _tk_uid(request.args.get('k', ''), p) if request.args.get('k') else None
+    if not uid:
+        u = _user()
+        if not u:
+            return err('Belum masuk', 401)
+        uid = u['id']
+    u = {'id': uid}
     r = q('SELECT fid,mime FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
     fp = _bp(u['id'], r['fid']) if r else ''
     if not r or not os.path.exists(fp):

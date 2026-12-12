@@ -1577,10 +1577,14 @@ def _pty_state():
 def is_admin(u):
     if not ADMINS:
         return False
-    for k in (u['email'], u['username'], 'id:%s' % u['id']):
-        if k and str(k).lower() in ADMINS:
-            return True
-    return False
+    def f(k):
+        try:
+            return u[k]
+        except Exception:
+            return None
+    # username dipilih sendiri oleh pengguna => TIDAK boleh jadi dasar hak admin; email hanya bila sudah terverifikasi provider
+    ks = ['id:%s' % u['id']] + ([f('email')] if f('email_ok') else [])
+    return any(k and str(k).lower() in ADMINS for k in ks)
 
 
 def attach(bp, user_fn, err):
@@ -1630,7 +1634,8 @@ def attach(bp, user_fn, err):
         if not _rl(u['id'], 'caps', 20, 60):
             return err('Terlalu banyak permintaan.', 429)
         s = _state()
-        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'), pty=_pty_state())
+        import hka_perm
+        return jsonify(admin=True, enabled=bool(s.get('enabled')), halted=bool(s.get('halted')), caps=caps(request.args.get('fresh') == '1'), pty=_pty_state(), policy=hka_perm.policy())
 
     @bp.route('/api/host/enable', methods=['POST'])
     @auth(False, 'ctl', 10, 60)
@@ -1857,8 +1862,11 @@ def attach(bp, user_fn, err):
         if d.get('extract') and name.lower().endswith('.zip'):
             try:
                 n = _unzip(u['id'], dest, data)
-            except Exception as ex:
+            except (ValueError, zipfile.BadZipFile) as ex:
                 return err('ZIP gagal: %s' % ex)
+            except Exception as ex:   # detail internal (path/OS) tidak dikirim ke klien
+                print('[host] unzip gagal: %s' % type(ex).__name__, flush=True)
+                return err('ZIP gagal diproses.')
             _audit(u['id'], 'upload-zip', '%s -> %d berkas' % (name, n))
             return jsonify(ok=True, message='%d berkas diekstrak' % n)
         t = _safe(u['id'], _rel(u['id'], dest) + '/' + name)

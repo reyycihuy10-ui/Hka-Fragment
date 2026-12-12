@@ -11,6 +11,7 @@ Penegakan:
   lunak  hanya pagar di shell interaktif (fungsi shell menimpa nama perintah); BUKAN batas keamanan
   tidak  tidak ada gerbang server (fitur berjalan di browser atau lewat alat di terminal)
 """
+import json
 import os
 import shutil
 import subprocess
@@ -87,7 +88,48 @@ def deny_cmd(c, r):
         k = 'packages'
     if c == 'host' and r:
         k = HOST_SUB.get(r[0])
-    return deny(k) if k else None
+    return deny_policy(c, r) or (deny(k) if k else None)
+
+
+# ---- izin agent (ok/ask/no), diatur admin; sama dengan AGPD di client ----
+POLICY_DEF = {'ws': 'ok', 'dep': 'ask', 'srv': 'ask', 'cfg': 'ask', 'net': 'ask', 'del': 'ask', 'out': 'no', 'sec': 'no', 'acc': 'no', 'db': 'no'}
+POLICY_LBL = {'dep': 'Instal dependencies', 'srv': 'Menjalankan server', 'del': 'Hapus file proyek'}
+
+
+def policy():
+    s = H._state().get('policy') or {}
+    return {k: (s[k] if s.get(k) in ('ok', 'ask', 'no') else d) for k, d in POLICY_DEF.items()}
+
+
+def set_policy(uid, upd=None, reset=False):
+    st = {} if reset else dict(H._state().get('policy') or {})
+    if not reset:
+        if not isinstance(upd, dict) or not upd:
+            raise ValueError('izin kosong')
+        for k, v in upd.items():
+            if k not in POLICY_DEF or v not in ('ok', 'ask', 'no'):
+                raise ValueError('izin tidak valid')
+            st[k] = v
+    H._setstate(policy=st)
+    H._audit(uid, 'policy-reset' if reset else 'policy-set', json.dumps(st, separators=(',', ':')))
+    return policy()
+
+
+def deny_policy(c, r):
+    """Server ikut menegakkan izin 'no' untuk perintah dari agent. 'ask' (persetujuan) hanya bisa ditegakkan client."""
+    if not getattr(H._TL, 'agent', False):
+        return None
+    p = policy()
+    k = None
+    if CMD2PERM.get(c) == 'packages' or (c in ('python', 'python3') and '-m' in r and r[r.index('-m') + 1:][:1] in (['pip'], ['ensurepip'])):
+        k = 'dep'
+    elif c == 'host' and r and r[0] in ('start', 'restart'):
+        k = 'srv'
+    elif c == 'rm' or (c == 'host' and r and r[0] in ('delete', 'rm')):
+        k = 'del'
+    if k and p.get(k) == 'no':
+        return 'Izin agent "%s" diblokir oleh admin.' % POLICY_LBL[k]
+    return None
 
 
 def _which(n):
@@ -193,6 +235,15 @@ def attach(bp, auth, err):
     @auth(False, 'perm', 120, 60)
     def perms_get(u):
         return jsonify(items=listing(), iso=H._iso())
+
+    @bp.route('/api/host/policy', methods=['PUT'])
+    @auth(False, 'polw', 30, 60)
+    def policy_set(u):
+        d = request.get_json(silent=True) or {}
+        try:
+            return jsonify(policy=set_policy(u['id'], d.get('policy'), bool(d.get('reset'))))
+        except ValueError as ex:
+            return err(str(ex), 400)
 
     @bp.route('/api/host/perms', methods=['POST'])
     @auth(True, 'permw', 30, 60)

@@ -304,8 +304,11 @@ def attach(bp, auth, err):
                 return err('Server sedang penuh (%d sesi terminal). Coba lagi nanti.' % MAXA, 429)
             try:
                 p, m, cw = _spawn(u['id'], str(d.get('cwd') or ''), cols, rows)
-            except Exception as ex:
+            except ValueError as ex:   # termasuk SandboxError: pesan memang untuk pengguna
                 return err('Gagal membuka terminal: %s' % ex, 500)
+            except Exception as ex:
+                print('[pty] gagal membuka: %s' % type(ex).__name__, flush=True)
+                return err('Gagal membuka terminal.', 500)
             s = Sess(u['id'], secrets.token_urlsafe(16), p, m, cw)
             s.cols, s.rows = cols, rows
             _S[s.sid] = s
