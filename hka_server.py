@@ -6,7 +6,9 @@ Gabung ke app:   from hka_server import bp ; app.register_blueprint(bp)
 Daftar: HANYA lewat Firebase Auth (Google, GitHub, Apple, atau Microsoft). Setelah itu boleh atur username + kata sandi (/api/profile) lalu login lewat /api/login.
 
 Env (boleh di sugaapp.env):
-  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Kosong = SQLite lokal.
+  TURSO_DATABASE_URL   URL Turso (libsql://nama-org.turso.io). Bila diisi, akun/login/berkas Hka disimpan di Turso (prioritas tertinggi).
+  TURSO_AUTH_TOKEN     token database Turso (wajib bila TURSO_DATABASE_URL diisi)
+  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Dipakai bila Turso kosong. Keduanya kosong = SQLite lokal.
   HKA_SECRET           kunci tanda tangan token sesi (wajib diisi di produksi)
   HKA_FB_API_KEY       Firebase Web API key
   HKA_FB_AUTH_DOMAIN   mis. proyekmu.firebaseapp.com
@@ -30,7 +32,7 @@ Env (boleh di sugaapp.env):
   HKA_MAIL_DAILY       batas email per hari (default 380, free SendPulse 400)
   HKA_MAIL_MONTHLY     batas email per bulan (default 11500, free SendPulse 12000)
   HKA_MAIL_ALERT_FRAC  notifikasi login hanya dikirim bila pemakaian < pecahan ini dari batas (default 0.6)
-Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
+Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL), libsql (hanya bila pakai TURSO_DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
@@ -80,9 +82,72 @@ HOME = '/home/user/'
 
 if URL.startswith('prisma'):
     raise RuntimeError('DATABASE_URL harus URL Postgres langsung (postgres://...), bukan prisma+postgres:// (Accelerate).')
-PG = URL.startswith(('postgres://', 'postgresql://'))
+TURSO_URL = os.environ.get('TURSO_DATABASE_URL', '').strip()
+TURSO_TOKEN = os.environ.get('TURSO_AUTH_TOKEN', '').strip()
+TURSO = bool(TURSO_URL)
+if TURSO:
+    if not TURSO_TOKEN and TURSO_URL.startswith(('libsql://', 'https://', 'wss://')):
+        raise RuntimeError('TURSO_AUTH_TOKEN wajib diisi bila TURSO_DATABASE_URL diisi.')
+    import libsql
+PG = not TURSO and URL.startswith(('postgres://', 'postgresql://'))
 if PG:
     import psycopg2, psycopg2.extras
+
+
+class _Row(tuple):
+    """Baris hasil libsql: bisa diakses lewat indeks atau nama kolom, seperti sqlite3.Row."""
+    def __new__(cls, names, vals):
+        r = super().__new__(cls, vals)
+        r._n = list(names)
+        return r
+
+    def __getitem__(self, k):
+        return tuple.__getitem__(self, self._n.index(k) if isinstance(k, str) else k)
+
+    def keys(self):
+        return list(self._n)
+
+
+class _TC:
+    """Pembungkus cursor libsql supaya baris berupa _Row."""
+    def __init__(self, cur):
+        self._c = cur
+
+    def execute(self, sql, args=()):
+        self._c.execute(sql, tuple(args))
+        return self
+
+    def _names(self):
+        return [d[0] for d in (self._c.description or [])]
+
+    def fetchone(self):
+        r = self._c.fetchone()
+        return None if r is None else _Row(self._names(), r)
+
+    def fetchall(self):
+        n = self._names()
+        return [_Row(n, r) for r in self._c.fetchall()]
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
+
+
+class _TCONN:
+    """Pembungkus koneksi libsql: antarmuka sama dengan sqlite3 yang dipakai kode lain."""
+    def __init__(self, c):
+        self._c = c
+
+    def cursor(self):
+        return _TC(self._c.cursor())
+
+    def execute(self, sql, args=()):
+        return self.cursor().execute(sql, args)
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
 
 
 def _secret():
@@ -156,6 +221,8 @@ def _connect():
             _POOL.putconn(c, close=True)
             c = _POOL.getconn()
         return _PC(c, True)
+    if TURSO:
+        return _TCONN(libsql.connect(TURSO_URL, auth_token=TURSO_TOKEN))
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
@@ -166,7 +233,7 @@ def _init():
     pk = 'SERIAL' if PG else 'INTEGER'
     c = _connect()
     cur = c.cursor()
-    if not PG:
+    if not PG and not TURSO:
         cur.execute('PRAGMA journal_mode=WAL')
     cur.execute(f'CREATE TABLE IF NOT EXISTS hka_users(id {pk} PRIMARY KEY, gid TEXT UNIQUE NOT NULL, email TEXT, name TEXT, created BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
@@ -991,7 +1058,7 @@ def hka_chat():
 
 @bp.get('/health')
 def health():
-    return jsonify(ok=not INIT_ERR, db='postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
+    return jsonify(ok=not INIT_ERR, db='turso' if TURSO else 'postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
 
 
 @bp.get('/api/config')

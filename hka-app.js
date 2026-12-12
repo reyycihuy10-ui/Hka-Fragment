@@ -1538,7 +1538,7 @@ if(window.visualViewport){const kb=()=>{const v=visualViewport;H.style.setProper
 (function(){let tok='';try{tok=localStorage.getItem('hka_tok')||''}catch(e){}
 const base=()=>{let a=(window.HKA_API||'').replace(/\/+$/,'');return a?(/\/api$/.test(a)?a:a.replace(/\/hka$/,'')+'/hka/api'):'/hka/api'},setT=t=>{tok=t||'';try{t?localStorage.setItem('hka_tok',t):localStorage.removeItem('hka_tok')}catch(e){}};
 async function api(m,u,b){let r;try{r=await fetch(base()+u,{method:m,headers:{'Content-Type':'application/json',...(tok?{Authorization:'Bearer '+tok}:{})},body:b?JSON.stringify(b):undefined})}catch(e){throw Error('no')}
-let j={};try{j=await r.json()}catch(e){if(!r.ok)throw Error('no')}if(!r.ok)throw Error(j.error||'Gagal ('+r.status+')');return j}
+let j={};try{j=await r.json()}catch(e){if(!r.ok)throw Error('no')}if(!r.ok){const e=Error(j.error||'Gagal ('+r.status+')');e.status=r.status;throw e}return j}
 const SYN={};let pt;
 let wsA=0;function ws(fs,tm){if(!wsA){try{flush();wg()}catch(e){}wsA=1}F={};D=new Set([HOME]);OP=[];cur=null;rec=[];for(const k in SYN)delete SYN[k];for(const p in fs){F[p]=fs[p];SYN[p]=fs[p];mk(p)}tm=tm||{};rec=Object.keys(fs).sort((a,b)=>(tm[b]||0)-(tm[a]||0)).slice(0,8).map(p=>({p,t:tm[p]?tm[p]*1000:Date.now()}));post()}
 async function pull(){ws({});const j=await api('GET','/files');ws(j.files||{},j.times);try{await window.HKA.meta()}catch(e){}}
@@ -1606,7 +1606,7 @@ window.HKA.security=secOpen;
 AUTH.signOut=async()=>{try{flush();await push()}catch(e){}try{FB&&await FB.auth().signOut()}catch(e){}setT('');for(const k in SYN)delete SYN[k]};
 window.HKA.api=api;window.HKA.fin=fin;window.HKA.devId=devId;window.HKA.tok=()=>tok;window.HKA.base=base;window.HKA.sync=push;window.HKA.pushSoon=pushSoon;
 const sv0=save;save=function(){sv0();if(AUTH.user)pushSoon()};
-if(tok){window.ld(1,'Memuat akun…');api('GET','/me').then(async u=>{AUTH.user=u.user;acct();try{await pull()}catch(e){toast('Gagal memuat berkas akun')}acct();window.pwGate&&window.pwGate()}).catch(e=>{if(e.message!=='no')setT('')}).finally(()=>window.ld(0))}})();{/* ===== Proyek akun: folder, ZIP, gambar, berkas besar, terminal penuh ===== */
+if(tok){const meTry=async()=>{for(let n=0;;n++){try{return await api('GET','/me')}catch(e){if(e.status===401||n>=3)throw e;await new Promise(r=>setTimeout(r,800*(n+1)))}}};window.ld(1,'Memuat akun…');meTry().then(async u=>{AUTH.user=u.user;acct();try{await pull()}catch(e){toast('Gagal memuat berkas akun')}acct();window.pwGate&&window.pwGate()}).catch(e=>{if(e.status===401)setT('')}).finally(()=>window.ld(0))}})();{/* ===== Proyek akun: folder, ZIP, gambar, berkas besar, terminal penuh ===== */
 const LIM={gTot:4e6,gFile:8e5,gN:40,tMax:6e6},CHUNK=8*1048576,QUOTA_TB=1;let QB=1e8;
 const ACC=()=>!!AUTH.user,HB=()=>window.HKA,enc=encodeURIComponent;
 const used=()=>Object.values(F).reduce((a,t)=>a+t.length,0)+Object.values(BIN).reduce((a,b)=>a+b.size,0);
