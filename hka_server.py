@@ -25,11 +25,20 @@ Env (boleh di sugaapp.env):
   HKA_DB               lokasi SQLite bila DATABASE_URL kosong (default hka.db)
   HKA_DATA             folder berkas besar/biner/gambar/zip (default ./hka_data)
   HKA_QUOTA            kuota per akun dalam byte (default 100000000 = 100 MB)
+  HKA_SMTP_HOST/PORT/USER/PASS, HKA_MAIL_FROM, HKA_MAIL_NAME  SendPulse SMTP (lihat hka_mail.py)
+  HKA_MAIL_HOURLY      batas email per jam (default 45, free SendPulse 50)
+  HKA_MAIL_DAILY       batas email per hari (default 380, free SendPulse 400)
+  HKA_MAIL_MONTHLY     batas email per bulan (default 11500, free SendPulse 12000)
+  HKA_MAIL_ALERT_FRAC  notifikasi login hanya dikirim bila pemakaian < pecahan ini dari batas (default 0.6)
 Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
 import hka_crypto
+try:
+    import hka_mail
+except Exception:
+    hka_mail = None
 from flask import Blueprint, Flask, Response, abort, g, jsonify, make_response, request, send_file
 try:
     from dotenv import load_dotenv
@@ -168,9 +177,12 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_dev(uid INTEGER, dh TEXT, name TEXT, ip TEXT, first BIGINT, last BIGINT, rev INTEGER DEFAULT 0, PRIMARY KEY(uid,dh))')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_log(uid INTEGER, ts BIGINT, ip TEXT, net TEXT, ua TEXT, dh TEXT, how TEXT, ok INTEGER, risk INTEGER, why TEXT)')
     cur.execute('CREATE INDEX IF NOT EXISTS hka_log_u ON hka_log(uid,ts)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_otp(k TEXT PRIMARY KEY, h TEXT, exp BIGINT, tries INTEGER, uid INTEGER)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_mail(k TEXT PRIMARY KEY, n INTEGER)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_rl(k TEXT PRIMARY KEY, n INTEGER, ts BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_fail(k TEXT PRIMARY KEY, n INTEGER, ts BIGINT, until BIGINT)')
     c.commit()
-    for col in ('username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0', 'totp_sec TEXT', 'totp_on INTEGER DEFAULT 0', 'totp_last BIGINT DEFAULT 0', 'rc TEXT', 'tmin BIGINT DEFAULT 0'):
+    for col in ('email_ok INTEGER DEFAULT 0', 'username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0', 'totp_sec TEXT', 'totp_on INTEGER DEFAULT 0', 'totp_last BIGINT DEFAULT 0', 'rc TEXT', 'tmin BIGINT DEFAULT 0'):
         try:
             cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
             c.commit()
@@ -259,7 +271,7 @@ def _hash(pw, salt):
     return hashlib.pbkdf2_hmac('sha256', pw.encode(), bytes.fromhex(salt), 200_000).hex()
 
 
-COLS = 'id,email,name,username,photo,pw_hash,totp_on,tmin'
+COLS = 'id,email,name,username,photo,pw_hash,totp_on,tmin,email_ok'
 
 
 def _sign(uid, dev='', ttl=None):
@@ -290,7 +302,7 @@ def _user(pending=False):
 
 
 def _pub(u):
-    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ}
+    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'emailOk': bool(u['email_ok']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ}
 
 
 def err(msg, code=400):
@@ -985,7 +997,7 @@ def health():
 @bp.get('/api/config')
 def config():
     e = os.environ.get
-    return jsonify(quota=QUOTA, apiKey=FB_KEY, authDomain=e('HKA_FB_AUTH_DOMAIN', ''), projectId=FB_PROJECT, appId=e('HKA_FB_APP_ID', ''))
+    return jsonify(quota=QUOTA, apiKey=FB_KEY, authDomain=e('HKA_FB_AUTH_DOMAIN', ''), projectId=FB_PROJECT, appId=e('HKA_FB_APP_ID', ''), mail=bool(hka_mail and hka_mail.ready()))
 
 
 @bp.post('/api/google')
@@ -1014,9 +1026,11 @@ def google():
     q("INSERT INTO hka_users(gid,email,name,photo,created) VALUES(?,?,?,?,?) ON CONFLICT(gid) DO UPDATE SET email=COALESCE(NULLIF(excluded.email,''),hka_users.email),photo=CASE WHEN COALESCE(hka_users.photo_c,0)=1 THEN hka_users.photo ELSE excluded.photo END",
       (gid, email, name, photo, int(time.time())))
     u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
+    if gu.get('emailVerified') and email:
+        q('UPDATE hka_users SET email_ok=1 WHERE gid=?', (gid,))
     if not u['username']:
         q('UPDATE hka_users SET username=? WHERE id=?', (_default_username(email), u['id']))
-        u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
     db().commit()
     return _issue(u, 'sosial', d.get('dev'), isNew=not existed)
 
@@ -1607,6 +1621,8 @@ def _finish(u, dh, how, ak=None):
     _log(uid, dh, how, 1, risk, ', '.join(why))
     _okk(ak)
     out = {'token': _sign(uid, dh, 86400 if risk >= 3 else None), 'user': _pub(u)}
+    if prior and u['email']:
+        _alert(u, 'perangkat baru' in why, how)
     if risk >= 3:
         out['alert'] = 'Login mencurigakan (' + ', '.join(why) + '). Sesi dibatasi 1 hari.'
     elif w:
@@ -1975,6 +1991,261 @@ def lsp_py():
     except Exception as e:
         return err(str(e)[:300], 422)
     return err('op tidak dikenal')
+
+
+
+# ---- email: kode OTP, reset, pemulihan, notifikasi login (SendPulse) ----
+MAIL_HOUR = int(os.environ.get('HKA_MAIL_HOURLY', 45))
+MAIL_DAY = int(os.environ.get('HKA_MAIL_DAILY', 380))
+MAIL_MONTH = int(os.environ.get('HKA_MAIL_MONTHLY', 11500))
+MAIL_ALERT = float(os.environ.get('HKA_MAIL_ALERT_FRAC', 0.6))
+OTP_TTL, OTP_LEN, OTP_ALPH = 600, 12, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+EMAIL_RE = re.compile(r'^[a-z0-9._%+\-]{1,64}@[a-z0-9.\-]{1,190}\.[a-z]{2,}$')
+
+
+def _rl(k, lim, win):
+    """Pembatas jendela tetap. 0 = boleh (dan dihitung), >0 = detik sisa tunggu."""
+    now = int(time.time())
+    r = q('SELECT n,ts FROM hka_rl WHERE k=?', (k,)).fetchone()
+    if r and now - r['ts'] < win:
+        if r['n'] >= lim:
+            return max(1, int(win - (now - r['ts'])))
+        q('UPDATE hka_rl SET n=n+1 WHERE k=?', (k,))
+    else:
+        q('INSERT INTO hka_rl(k,n,ts) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=1,ts=excluded.ts', (k, now))
+    if secrets.randbelow(100) == 0:
+        q('DELETE FROM hka_rl WHERE ts<?', (now - 86400,))
+    db().commit()
+    return 0
+
+
+def _bud(kind):
+    """Jatah email SendPulse: per jam, per hari, per bulan. Notifikasi ('alert') hanya memakai sebagian jatah supaya kode OTP selalu kebagian."""
+    t = time.gmtime()
+    d = time.strftime('%Y-%m-%d', t)
+    ks = ('h:' + time.strftime('%Y-%m-%d-%H', t), 'd:' + d, 'm:' + d[:7])
+    f = MAIL_ALERT if kind == 'alert' else 1.0
+    for k, c in zip(ks, (MAIL_HOUR, MAIL_DAY, MAIL_MONTH)):
+        r = q('SELECT n FROM hka_mail WHERE k=?', (k,)).fetchone()
+        if (r['n'] if r else 0) >= c * f:
+            return False
+    for k in ks:
+        q('INSERT INTO hka_mail(k,n) VALUES(?,1) ON CONFLICT(k) DO UPDATE SET n=hka_mail.n+1', (k,))
+    if secrets.randbelow(50) == 0:
+        old = time.gmtime(time.time() - 172800)
+        q('DELETE FROM hka_mail WHERE k>? AND k<?', ('h:', 'h:' + time.strftime('%Y-%m-%d-%H', old)))
+        q('DELETE FROM hka_mail WHERE k>? AND k<?', ('d:', 'd:' + time.strftime('%Y-%m-%d', time.gmtime(time.time() - 40 * 86400))))
+    db().commit()
+    return True
+
+
+def _mlang(d=None):
+    l = str((d or {}).get('lang') or request.headers.get('Accept-Language', ''))[:2].lower()
+    return 'id' if l == 'id' else 'en'
+
+
+def _oh(k, code):
+    return hmac.new(SECRET, b'otp' + k.encode() + b'|' + code.encode(), hashlib.sha256).hexdigest()
+
+
+def _otp_make(k, uid=0):
+    code = ''.join(secrets.choice(OTP_ALPH) for _ in range(OTP_LEN))
+    q('INSERT INTO hka_otp(k,h,exp,tries,uid) VALUES(?,?,?,0,?) ON CONFLICT(k) DO UPDATE SET h=excluded.h,exp=excluded.exp,tries=0,uid=excluded.uid',
+      (k, _oh(k, code), int(time.time()) + OTP_TTL, uid))
+    db().commit()
+    return code
+
+
+def _otp_check(k, code):
+    code = re.sub(r'[^A-Z0-9]', '', str(code or '').upper())
+    r = q('SELECT h,exp,tries,uid FROM hka_otp WHERE k=?', (k,)).fetchone()
+    if not r or r['exp'] < time.time() or r['tries'] >= 5:
+        return None
+    if not hmac.compare_digest(r['h'], _oh(k, code)):
+        q('UPDATE hka_otp SET tries=tries+1 WHERE k=?', (k,))
+        db().commit()
+        return None
+    q('DELETE FROM hka_otp WHERE k=?', (k,))
+    db().commit()
+    return r
+
+
+def _otp_go(email, pur, uid=0, lang='en'):
+    if not (hka_mail and hka_mail.ready()):
+        return err('Pengiriman email belum diatur di server', 503)
+    w = _rl('oc:%s:%s' % (pur, email), 1, 45)
+    if w:
+        return jsonify(error='Tunggu sebentar sebelum meminta kode lagi', wait=w), 429
+    if _rl('oe:' + email, 6, 3600) or _rl('oi:' + _ip(), 12, 3600):
+        return err('Terlalu banyak permintaan kode. Coba lagi nanti', 429)
+    if not _bud('otp'):
+        return err('Layanan email sedang penuh. Coba lagi nanti', 503)
+    code = _otp_make(pur + ':' + email, uid)
+    try:
+        s, h, t = hka_mail.code_mail(pur, code, lang)
+        hka_mail.send(email, s, h, t)
+    except Exception as e:
+        print('email gagal dikirim:', repr(e)[:200], flush=True)
+        q('DELETE FROM hka_otp WHERE k=?', (pur + ':' + email,))
+        db().commit()
+        return err('Gagal mengirim email. Coba lagi nanti', 502)
+    return jsonify(ok=True, wait=45, len=OTP_LEN)
+
+
+def _pw_bad(pw):
+    if len(pw) < 8:
+        return 'Kata sandi minimal 8 karakter'
+    if not (re.search(r'\d', pw) and re.search(r'[A-Z]', pw) and re.search(r'[a-z]', pw) and re.search(r'[^A-Za-z0-9]', pw)):
+        return 'Kata sandi harus memuat angka, huruf besar, huruf kecil, dan karakter spesial'
+    return ''
+
+
+def _bg_mail(to, s, h, t):
+    try:
+        hka_mail.send(to, s, h, t)
+    except Exception as e:
+        print('notifikasi email gagal:', repr(e)[:200], flush=True)
+
+
+def _alert(u, newdev, how):
+    """Notifikasi login baru / perangkat baru. Gagal apa pun tidak boleh menggagalkan login."""
+    try:
+        if not (hka_mail and hka_mail.ready()) or not EMAIL_RE.match((u['email'] or '').lower()):
+            return
+        if _rl('al:%d:%s' % (u['id'], 'd' if newdev else 'l'), 1, 600 if newdev else 3600):
+            return
+        if not _bud('alert'):
+            return
+        info = {'when': time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), 'dev': _uaname(), 'ip': _ip(), 'how': how}
+        s, h, t = hka_mail.alert_mail('device' if newdev else 'login', info, _mlang())
+        threading.Thread(target=_bg_mail, args=(u['email'], s, h, t), daemon=True).start()
+    except Exception as e:
+        print('alert email dilewati:', repr(e)[:200], flush=True)
+
+
+@bp.post('/api/otp/send')
+def otp_send():
+    d = request.get_json(silent=True) or {}
+    pur = str(d.get('purpose') or 'auth')
+    email = str(d.get('email', '')).strip().lower()[:120]
+    if pur not in ('auth', 'reset', 'recover'):
+        return err('Jenis kode tidak valid')
+    if not EMAIL_RE.match(email):
+        return err('Email tidak valid')
+    if pur != 'auth' and not q('SELECT 1 FROM hka_users WHERE lower(email)=? LIMIT 1', (email,)).fetchone():
+        return jsonify(ok=True, wait=45, len=OTP_LEN)  # jawaban sama, supaya email terdaftar tidak bisa ditebak
+    return _otp_go(email, pur, 0, _mlang(d))
+
+
+@bp.post('/api/otp/verify')
+def otp_verify():
+    d = request.get_json(silent=True) or {}
+    pur = str(d.get('purpose') or 'auth')
+    email = str(d.get('email', '')).strip().lower()[:120]
+    if pur not in ('auth', 'reset', 'recover') or not EMAIL_RE.match(email):
+        return err('Kode salah atau sudah kedaluwarsa', 401)
+    ka, ki = 'ov:' + email, 'ov:' + _ip()
+    if max(_lock(ka), _lock(ki)):
+        return err('Terlalu banyak percobaan gagal. Coba lagi nanti', 429)
+    if not _otp_check(pur + ':' + email, d.get('code')):
+        _fail(ka)
+        _fail(ki, 15)
+        return err('Kode salah atau sudah kedaluwarsa', 401)
+    _okk(ka)
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE lower(email)=? ORDER BY id LIMIT 1', (email,)).fetchone()
+    if pur == 'auth':
+        new = not u
+        if new:
+            gid = 'email:' + email
+            q('INSERT INTO hka_users(gid,email,name,photo,created,email_ok) VALUES(?,?,?,?,?,1)',
+              (gid, email, (email.split('@')[0] or 'Pengguna')[:60], '', int(time.time())))
+            u = q('SELECT ' + COLS + ' FROM hka_users WHERE gid=?', (gid,)).fetchone()
+            q('UPDATE hka_users SET username=? WHERE id=?', (_default_username(email), u['id']))
+        elif not u['email_ok']:
+            # email belum pernah terbukti milik pemilik akun ini: sekarang terbukti, sesi lain dicabut
+            q('UPDATE hka_dev SET rev=1 WHERE uid=?', (u['id'],))
+            q('UPDATE hka_users SET email_ok=1 WHERE id=?', (u['id'],))
+        db().commit()
+        u = q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (u['id'],)).fetchone()
+        return _issue(u, 'email', d.get('dev'), isNew=new)
+    if not u:
+        return err('Kode salah atau sudah kedaluwarsa', 401)
+    q('UPDATE hka_users SET email_ok=1 WHERE id=?', (u['id'],))
+    db().commit()
+    return jsonify(reset=_tsign({'k': 'pwr', 'u': u['id'], 'p': pur, 'e': int(time.time()) + 600}), mfa=bool(u['totp_on']))
+
+
+@bp.post('/api/password/reset')
+def pw_reset():
+    d = request.get_json(silent=True) or {}
+    t = _tload(d.get('reset'), 'pwr')
+    if not t:
+        return err('Sesi reset habis. Minta kode baru.', 401)
+    pw = str(d.get('password', ''))
+    bad = _pw_bad(pw)
+    if bad:
+        return err(bad)
+    u = q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (t['u'],)).fetchone()
+    if not u:
+        return err('Sesi reset habis. Minta kode baru.', 401)
+    ks = ('pr:%d' % u['id'], 'i:' + _ip())
+    if max(_lock(k) for k in ks):
+        return err('Terlalu banyak percobaan gagal. Coba lagi nanti', 429)
+    if u['totp_on'] and not _stepup(u, d.get('mfa')):
+        _fail(ks[0])
+        _fail(ks[1], 15)
+        return err('Kode 2FA salah', 403)
+    salt = secrets.token_hex(16)
+    q('UPDATE hka_users SET pw_salt=?,pw_hash=? WHERE id=?', (salt, _hash(pw, salt), u['id']))
+    if t.get('p') == 'recover':
+        q('UPDATE hka_dev SET rev=1 WHERE uid=?', (u['id'],))
+    _log(u['id'], '', t.get('p', 'reset'), 1, 0, 'kata sandi diganti')
+    db().commit()
+    return jsonify(ok=True)
+
+
+@bp.post('/api/email/start')
+def email_start():
+    u = _user(True)
+    if not u:
+        return err('Belum masuk', 401)
+    d = request.get_json(silent=True) or {}
+    new = str(d.get('email') or u['email'] or '').strip().lower()[:120]
+    if not EMAIL_RE.match(new):
+        return err('Email tidak valid')
+    pur = 'verify' if new == (u['email'] or '').lower() else 'email_change'
+    if pur == 'email_change':
+        if q('SELECT 1 FROM hka_users WHERE lower(email)=? AND id<>?', (new, u['id'])).fetchone():
+            return err('Email sudah dipakai akun lain', 409)
+        if u['totp_on'] and not _stepup(u, d.get('mfa')):
+            return err('Masukkan kode 2FA untuk mengganti email', 403)
+    return _otp_go(new, pur, u['id'], _mlang(d))
+
+
+@bp.post('/api/email/confirm')
+def email_confirm():
+    u = _user(True)
+    if not u:
+        return err('Belum masuk', 401)
+    d = request.get_json(silent=True) or {}
+    new = str(d.get('email') or u['email'] or '').strip().lower()[:120]
+    pur = 'verify' if new == (u['email'] or '').lower() else 'email_change'
+    ka = 'ev:%d' % u['id']
+    if _lock(ka):
+        return err('Terlalu banyak percobaan gagal. Coba lagi nanti', 429)
+    r = _otp_check(pur + ':' + new, d.get('code'))
+    if not r or r['uid'] != u['id']:
+        _fail(ka)
+        return err('Kode salah atau sudah kedaluwarsa', 401)
+    _okk(ka)
+    if pur == 'email_change':
+        if q('SELECT 1 FROM hka_users WHERE lower(email)=? AND id<>?', (new, u['id'])).fetchone():
+            return err('Email sudah dipakai akun lain', 409)
+        q('UPDATE hka_users SET email=?,email_ok=1 WHERE id=?', (new, u['id']))
+    else:
+        q('UPDATE hka_users SET email_ok=1 WHERE id=?', (u['id'],))
+    db().commit()
+    return jsonify(user=_pub(q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (u['id'],)).fetchone()))
 
 
 def create_app():

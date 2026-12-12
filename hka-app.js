@@ -114,7 +114,7 @@ const ago=t=>{const s=(Date.now()-t)/1e3;return s<60?'baru saja':s<3600?RT.forma
 function home(){$('#chips').innerHTML=TY.map(([x,l])=>`<button class="chip" data-n="${x}">${fi('a.'+x)}${l}</button>`).join('')+'<button class="chip" data-a="new">Semua jenis…</button>';
 const r=rec.filter(r=>F[r.p]!=null);$('#rec').innerHTML=r.length?`<div class="face">${r.map(r=>`<div class="rw"><button class="rwm" data-p="${E(r.p)}">${fi(r.p)}<span class="m"><b>${E(base(r.p))}</b><span class="cap">${E(rel(r.p))}</span></span><span class="v">${ago(r.t)}<br>${fmt(F[r.p].length)}</span></button><button class="rwo" data-q="${E(r.p)}" aria-label="Aksi berkas ${E(base(r.p))}">⋮</button></div>`).join('')}</div>`:`<div class="face"><div class="emp"><span>Belum ada berkas terbaru</span><button class="btn pri" data-n="js">Berkas baru<span class="ad"><svg class="i" style="width:16px;height:16px"><use href="#ar"/></svg></span></button></div></div>`}
 $('#vHome').addEventListener('click',e=>{const p=e.target.closest('[data-p]');p&&go(p.dataset.p)});
-APP.addEventListener('click',e=>{const t=e.target.closest('[data-n],[data-a],[data-go]');if(!t)return;const d=t.dataset;if(d.n)newFile(d.n,d.fx);else if(d.a==='new')openNew();else if(d.a==='ai')openAi();else if(d.go)setView(d.go);else if(d.a==='in'||d.a==='up')openAuth(d.a);else if(d.a==='pf')openPf();else if(d.a==='out')AUTH.signOut().then(()=>{setUser(null);location.reload()});else if(d.a==='big')mkBig();else if(d.a==='term'){setView('editor');term(true)}});
+APP.addEventListener('click',e=>{const t=e.target.closest('[data-n],[data-a],[data-go]');if(!t)return;const d=t.dataset;if(d.n)newFile(d.n,d.fx);else if(d.a==='new')openNew();else if(d.a==='ai')openAi();else if(d.go)setView(d.go);else if(d.a==='in'||d.a==='up')openAuth(d.a);else if(d.a==='pf')openPf();else if(d.a==='out')hkaLogout();else if(d.a==='big')mkBig();else if(d.a==='term'){setView('editor');term(true)}});
 /* akun */
 const avh=(u,ini)=>u&&u.photo?`<img src="${E(u.photo)}" alt="" referrerpolicy="no-referrer" data-i="${E(ini)}" onerror="this.replaceWith(this.dataset.i)">`:E(ini);
 function acct(){const u=AUTH.user,nm=u?(u.name||u.email):(S.name||'Tamu'),ini=(nm.trim()[0]||'T').toUpperCase();
@@ -150,7 +150,7 @@ window.pwGate=function(){pwGate();setTimeout(()=>window.secGate&&window.secGate(
 $('#pwgS').onclick=async()=>{const a=$('#pwg1').value;if(!pwInfo(a).ok)return pwE('Kata sandi belum memenuhi semua persyaratan');if(a!==$('#pwg2').value)return pwE('Kata sandi tidak sama');$('#pwgS').disabled=true;try{await AUTH.profile({password:a});$('#pwg').hidden=true;acct();toast('Kata sandi tersimpan')}catch(x){pwE(x.message==='no'?'Server belum terhubung':x.message)}$('#pwgS').disabled=false};
 pwMeter($('#pwg1'),$('#pwgM'));pwMeter($('#pfP'),$('#pfM'));
 $('#pwg2').onkeydown=e=>{if(e.key==='Enter')$('#pwgS').click()};
-$('#pwgO').onclick=()=>AUTH.signOut().then(()=>{setUser(null);location.reload()});
+$('#pwgO').onclick=()=>hkaLogout();
 function perr(m){const el=$('#pfE');el.hidden=!m;el.querySelector('span').textContent=m||''}
 function openPf(){const u=AUTH.user;if(!u)return;$('#pfAv').innerHTML=avh(u,((u.name||u.email||'T').trim()[0]||'T').toUpperCase());$('#pfNm').textContent=u.name||'';$('#pfEm').textContent=u.email||'';$('#pfU').value=u.username||'';$('#pfP').value='';$('#pfP').placeholder=u.hasPw?'Kosongkan jika tidak diubah':'Opsional, minimal 8 karakter';perr('');pan($('#pf'),1)}
 $('#pfX').onclick=$('#pfL').onclick=()=>pan($('#pf'),0);
@@ -1597,14 +1597,14 @@ const pk=$('#hsPk');if(pk)pk.onclick=()=>run(async()=>{await pkAdd(cd(),prompt('
 document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>run(async()=>{await api('POST','/security/passkey/delete',{id:b.dataset.pd,code:cd()});hsX();secOpen()}));
 document.querySelectorAll('[data-dv]').forEach(b=>b.onclick=()=>run(async()=>{await api('POST','/security/device/revoke',{id:b.dataset.dv,code:cd()});hsX();secOpen()}));
 const al=$('#hsAll');if(al)al.onclick=()=>run(async()=>{await api('POST','/security/device/revoke',{id:'all',code:cd()});hsX();secOpen()});
-const cl=$('#hsCl');if(cl)cl.onclick=hsX;const ot=$('#hsOut');if(ot)ot.onclick=()=>AUTH.signOut().then(()=>location.reload());
+const cl=$('#hsCl');if(cl)cl.onclick=hsX;const ot=$('#hsOut');if(ot)ot.onclick=()=>hkaLogout();
 if(force&&!s.mfa)$('#hsSet').click()}
 window.secGate=function(){const u=AUTH.user;if(!u||u.mfa||!u.mfaReq||$('#hs'))return;const p=$('#pwg');if(p&&!p.hidden){setTimeout(window.secGate,1200);return}secOpen(true)};
 window.HKA.security=secOpen;
 {const p=$('#pfP'),a=$('#as'),n=$('#sNmIn'),bt='<button class="btn" type="button" data-sec style="width:100%;margin:0 0 10px">Keamanan akun (2FA, passkey)</button>';if(p&&p.closest('.fld'))p.closest('.fld').insertAdjacentHTML('afterend',bt);if(n&&n.closest('.fld'))n.closest('.fld').insertAdjacentHTML('afterend',bt);document.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>secOpen());if(a)a.insertAdjacentHTML('afterend','<button class="btn" id="asPk" type="button" style="width:100%;margin-top:8px">Masuk dengan Passkey</button>');const k=$('#asPk');if(k)k.onclick=()=>doAuth(()=>AUTH.passkey())}
 /* ===== /KEAMANAN ===== */
 AUTH.signOut=async()=>{try{flush();await push()}catch(e){}try{FB&&await FB.auth().signOut()}catch(e){}setT('');for(const k in SYN)delete SYN[k]};
-window.HKA.api=api;window.HKA.tok=()=>tok;window.HKA.base=base;window.HKA.sync=push;window.HKA.pushSoon=pushSoon;
+window.HKA.api=api;window.HKA.fin=fin;window.HKA.devId=devId;window.HKA.tok=()=>tok;window.HKA.base=base;window.HKA.sync=push;window.HKA.pushSoon=pushSoon;
 const sv0=save;save=function(){sv0();if(AUTH.user)pushSoon()};
 if(tok){window.ld(1,'Memuat akun…');api('GET','/me').then(async u=>{AUTH.user=u.user;acct();try{await pull()}catch(e){toast('Gagal memuat berkas akun')}acct();window.pwGate&&window.pwGate()}).catch(e=>{if(e.message!=='no')setT('')}).finally(()=>window.ld(0))}})();{/* ===== Proyek akun: folder, ZIP, gambar, berkas besar, terminal penuh ===== */
 const LIM={gTot:4e6,gFile:8e5,gN:40,tMax:6e6},CHUNK=8*1048576,QUOTA_TB=1;let QB=1e8;
@@ -1875,3 +1875,109 @@ addEventListener('pagehide',e=>{if(e.persisted||!SRV.on)return;try{fetch(HB().ba
 }
 
 ;(()=>{const s=document.createElement('style');s.textContent='#ai.dock #aiPk .aisheet .aishh{display:none}#ai.dock #aiPk .aisheet{max-height:calc(100% - 100px);height:440px}#ai.dock #aiPk .aimlist{min-height:150px;flex:1 1 auto}#ai.dock #aiPk .aimlist .aigh{display:none}#ai.dock #aiPk .aimlist .aico{margin:4px 6px}#ai.dock #aiPk .aimod{min-height:38px;padding:5px 8px}#ai.dock #aiPk .aimod small{display:none}#ai.dock #aiPk .aimod .ail{width:20px;height:20px}#ai.dock #aiPk .aipvc{min-height:32px;padding:4px 8px}#ai.dock #aiPk .aipf .aibtn{min-height:34px;padding:4px 12px}';document.head.appendChild(s)})();
+
+/* ===== HKA: menu navigasi, keluar dengan konfirmasi, masuk lewat kode email ===== */
+;(()=>{
+const api=(...a)=>HKA.api(...a),fin=j=>HKA.fin(j),devId=()=>HKA.devId(),NOSRV='Server belum terhubung',lang=()=>{try{return window.HKA_LANG?HKA_LANG():'en'}catch(e){return'en'}};
+/* menu navigasi (garis tiga) */
+const nv=$('#nv'),bn=$('#bNav');
+function nvo(o){nv.classList.toggle('open',o);bn.setAttribute('aria-expanded',o)}
+bn.onclick=e=>{e.stopPropagation();nvo(!nv.classList.contains('open'))};
+nv.addEventListener('click',e=>{if(e.target.closest('button'))setTimeout(()=>nvo(false),0)});
+document.addEventListener('click',e=>{if(nv.classList.contains('open')&&!nv.contains(e.target)&&!bn.contains(e.target))nvo(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')nvo(false)});
+
+/* keluar: konfirmasi, loading singkat, lalu otomatis ke halaman masuk */
+window.hkaLogout=()=>{
+if($('#lgo'))return;
+const o=document.createElement('div');o.id='lgo';o.setAttribute('role','alertdialog');o.setAttribute('aria-modal','true');
+o.innerHTML='<div class="lob"><h2>Keluar dari akun?</h2><p class="cap">Berkas disinkronkan ke akunmu dulu, lalu kamu kembali ke halaman masuk.</p><div class="loa"><button class="btn sec" id="lgN">Batal</button><button class="btn pri" id="lgY">Keluar</button></div></div>';
+document.body.appendChild(o);
+const x=()=>o.remove();
+o.onclick=e=>{if(e.target===o)x()};
+$('#lgN').onclick=x;
+$('#lgY').onclick=async()=>{
+o.querySelector('.lob').innerHTML='<div class="lol"><div class="spin"></div><p>Menyinkronkan dan keluar…</p></div>';
+await Promise.all([AUTH.signOut().catch(()=>{}),new Promise(r=>setTimeout(r,1200))]);
+try{sessionStorage.removeItem('hka_skip')}catch(e){}
+setUser(null);location.reload()};
+$('#lgY').focus()};
+
+/* masuk / daftar / reset / pemulihan lewat kode email */
+const EM={m:'auth',e:'',t:'',iv:0,w:0},hide=['#atabs','#ag','.gbr','#ain','#aup','#aEm','#aalt','#aG'];
+const T1={auth:['Masuk dengan email','Kami kirim kode 12 karakter ke emailmu. Akun dibuat otomatis kalau belum ada.'],
+reset:['Reset kata sandi','Masukkan email akunmu, kami kirim kode untuk membuat kata sandi baru.'],
+recover:['Pemulihan akun','Kehilangan akses? Verifikasi lewat email, buat kata sandi baru, dan semua perangkat dikeluarkan.']};
+function emStep(n){[1,2,3].forEach(i=>{$('#aeS'+i).hidden=i!==n})}
+function emTitle(){$('#at').textContent=T1[EM.m][0];const s=document.querySelector('#au .asub');if(s)s.textContent=T1[EM.m][1]}
+function emExit(){clearInterval(EM.iv);au.classList.remove('em');aerr('');setAm(am);const s=document.querySelector('#au .asub');if(s)s.textContent='Masuk untuk menyinkronkan proyek dan berkas ke akunmu.'}
+window.hkaEmail=m=>{EM.m=m;au.classList.add('em');emTitle();emStep(1);aerr('');const u=$('#auU').value.trim();$('#aeE').value=/@/.test(u)?u:EM.e||'';setTimeout(()=>$('#aeE').focus(),60)};
+function emTick(n){clearInterval(EM.iv);EM.w=n;const t=$('#aeT'),b=$('#aeR'),f=()=>{t.textContent=EM.w>0?'('+EM.w+')':'';b.disabled=EM.w>0;if(EM.w<=0)clearInterval(EM.iv);else EM.w--};f();EM.iv=setInterval(f,1000)}
+function pwShow(u){const g=$('#pwg');if(!u||u.hasPw){g.hidden=true;return}g.hidden=false;$('#pwg1').value=$('#pwg2').value='';$('#pwgE').hidden=true;setTimeout(()=>$('#pwg1').focus(),50);setTimeout(()=>window.secGate&&window.secGate(),0)}
+async function emSend(){
+const e=$('#aeE').value.trim().toLowerCase();aerr('');
+if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e))return aerr('Email tidak valid');
+const b=$('#aeG');b.disabled=true;$('#aeR').disabled=true;
+try{const r=await api('POST','/otp/send',{email:e,purpose:EM.m,lang:lang()});EM.e=e;$('#aeEm').textContent=e;emStep(2);emTick(r.wait||45);$('#aeC').value='';setTimeout(()=>$('#aeC').focus(),60)}
+catch(x){aerr(x.message==='no'?NOSRV:x.message);if($('#aeS2').hidden===false)emTick(Math.max(EM.w,5))}
+b.disabled=false}
+const cin=$('#aeC'),fmtC=v=>v.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12).replace(/(.{4})(?=.)/g,'$1-');
+cin.oninput=()=>{cin.value=fmtC(cin.value);if(cin.value.length===14)emVerify()};
+async function emVerify(){
+const code=cin.value.replace(/-/g,'');if(code.length<12)return;
+aerr('');cin.disabled=true;ld(1,'Memverifikasi…');
+try{
+if(EM.m==='auth'){const u=await fin(await api('POST','/otp/verify',{email:EM.e,purpose:'auth',code,dev:devId()}));setUser(u);emExit();pan(au,0);toast('Berhasil masuk');delete u.isNew;pwShow(u)}
+else{const r=await api('POST','/otp/verify',{email:EM.e,purpose:EM.m,code});EM.t=r.reset;$('#aeMf').hidden=!r.mfa;$('#aeP1').value=$('#aeP2').value=$('#aeMf').value='';emStep(3);setTimeout(()=>$('#aeP1').focus(),60)}
+}catch(x){aerr(x.message==='no'?NOSRV:x.message);cin.value=''}
+ld(0);cin.disabled=false;if(!$('#aeS2').hidden)cin.focus()}
+$('#aeG').onclick=emSend;$('#aeE').onkeydown=e=>{if(e.key==='Enter')emSend()};
+$('#aeR').onclick=()=>{$('#aeE').value=EM.e;emSend()};
+$('#aeW').onclick=()=>{clearInterval(EM.iv);emStep(1);setTimeout(()=>$('#aeE').focus(),60)};
+$('#aeX').onclick=emExit;
+$('#aEm').onclick=()=>hkaEmail('auth');
+document.querySelectorAll('[data-em]').forEach(b=>b.onclick=()=>hkaEmail(b.dataset.em));
+pwMeter($('#aeP1'),$('#aePm'));
+$('#aeP').onclick=async()=>{
+const a=$('#aeP1').value;aerr('');
+if(!pwInfo(a).ok)return aerr('Kata sandi belum memenuhi semua persyaratan');
+if(a!==$('#aeP2').value)return aerr('Kata sandi tidak sama');
+$('#aeP').disabled=true;ld(1,'Menyimpan…');
+try{await api('POST','/password/reset',{reset:EM.t,password:a,mfa:$('#aeMf').value.trim()});const e=EM.e;emExit();setAm('in');$('#auU').value=e;$('#auP').value='';toast('Kata sandi diganti. Silakan masuk.');setTimeout(()=>$('#auP').focus(),80)}
+catch(x){aerr(x.message==='no'?NOSRV:x.message)}
+ld(0);$('#aeP').disabled=false};
+$('#aeP2').onkeydown=e=>{if(e.key==='Enter')$('#aeP').click()};
+
+/* pengaturan: verifikasi dan ganti email */
+const _ac=acct;
+acct=function(){_ac();emRow()};
+function emRow(){
+const u=AUTH.user;let r=$('#sEm');
+if(!u||!u.email){r&&r.remove();return}
+if(!r){$('#sAct').insertAdjacentHTML('afterend','<div class="srow" id="sEm"></div>');r=$('#sEm')}
+r.innerHTML='<span>Email<span class="cap">'+E(u.email)+'</span><span class="cap"><i class="vbd'+(u.emailOk?' ok':'')+'">'+(u.emailOk?'Terverifikasi':'Belum diverifikasi')+'</i></span></span><span style="display:flex;gap:8px">'+(u.emailOk?'':'<button class="aibtn" data-ev="v">Verifikasi</button>')+'<button class="aibtn" data-ev="c">Ganti email</button></span>'}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ev]');if(b)emDlg(b.dataset.ev)});
+try{acct()}catch(e){}
+function emDlg(k){
+const u=AUTH.user;if(!u||$('#eo'))return;
+const o=document.createElement('div');o.id='eo';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+o.innerHTML='<div class="lob"><h2>'+(k==='v'?'Verifikasi email':'Ganti email')+'</h2>'+
+'<div id="eoA">'+(k==='c'?'<div class="fld"><label for="eoE">Email baru</label><input id="eoE" class="f" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false"></div>':'<p class="cap">'+E(u.email)+'</p>')+
+(k==='c'&&u.mfa?'<div class="fld"><label for="eoM">Kode 2FA</label><input id="eoM" class="f" autocomplete="one-time-code" autocapitalize="off" spellcheck="false"></div>':'')+
+'<button class="btn pri" id="eoG" style="width:100%">Kirim kode</button></div>'+
+'<div id="eoB" hidden><div class="fld"><label for="eoC">Kode verifikasi</label><input id="eoC" class="f mono" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="XXXX-XXXX-XXXX"></div></div>'+
+'<p class="err" id="eoR" hidden><span></span></p><button class="lk" id="eoX">Batal</button></div>';
+document.body.appendChild(o);
+const er=m=>{const p=$('#eoR');p.hidden=!m;p.querySelector('span').textContent=m||''},x=()=>o.remove();
+let to=u.email;
+$('#eoX').onclick=x;o.onclick=e=>{if(e.target===o)x()};
+$('#eoG').onclick=async()=>{
+er('');if(k==='c'){to=$('#eoE').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(to))return er('Email tidak valid')}
+$('#eoG').disabled=true;
+try{await api('POST','/email/start',{email:to,lang:lang(),mfa:$('#eoM')?$('#eoM').value.trim():''});$('#eoA').hidden=true;$('#eoB').hidden=false;setTimeout(()=>$('#eoC').focus(),60)}
+catch(x2){er(x2.message==='no'?NOSRV:x2.message);$('#eoG').disabled=false}};
+const c=$('#eoC');
+c.oninput=async()=>{c.value=fmtC(c.value);if(c.value.length!==14)return;er('');c.disabled=true;
+try{const j=await api('POST','/email/confirm',{email:to,code:c.value.replace(/-/g,'')});AUTH.user=j.user;acct();x();toast(k==='v'?'Email berhasil diverifikasi':'Email diganti')}
+catch(x2){er(x2.message==='no'?NOSRV:x2.message);c.value='';c.disabled=false;c.focus()}}}
+})();
