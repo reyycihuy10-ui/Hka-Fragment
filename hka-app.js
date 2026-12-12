@@ -84,7 +84,7 @@ document.addEventListener('selectionchange',()=>document.activeElement===ta&&st(
 let rq;bg.onscroll=()=>{cancelAnimationFrame(rq);rq=requestAnimationFrame(rb)};
 bg.onclick=e=>{const r=e.target.closest('.r');if(!r)return;li=+r.dataset.i;$('#ll').textContent='Baris '+(li+1);lv.value=LL[li];le.hidden=false;lv.focus()};
 $('#lo').onclick=()=>{LL[li]=lv.value;le.hidden=true;rb();save()};
-lv.onkeydown=e=>e.key==='Enter'&&$('#lo').click();
+lv.onkeydown=e=>{if(e.key==='Enter')$('#lo').click()};
 keys.innerHTML='<button data-c="undo" aria-label="Urungkan"><svg class="i"><use href="#un"/></svg></button><button data-c="redo" aria-label="Ulangi"><svg class="i"><use href="#re"/></svg></button><button data-k="tab">Tab</button>'+[...`{}()[];"'=<>/#$&|!`].map(c=>`<button>${E(c)}</button>`).join('');
 keys.onpointerdown=e=>e.preventDefault();
 keys.onclick=e=>{const b=e.target.closest('button');if(!b)return;ta.focus();if(b.dataset.k&&GS){ghAccept();return}if(b.dataset.c)document.execCommand(b.dataset.c);else document.execCommand('insertText',false,b.dataset.k?' '.repeat(S.tab):b.textContent)};
@@ -100,9 +100,9 @@ sc.onclick=()=>{pan(dr,0);pan(au,0);pan(ex,0);pan($('#nw'),0);pan($('#pf'),0);pa
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){pan(dr,0);pan(au,0);pan(ex,0);$('#pv').classList.remove('on')}});
 bRun.onclick=()=>{flush();if(/\.html?$/.test(cur)){$('#pf').srcdoc=pvShim(F[cur]);$('#pv').classList.add('on')}else{term(true);exec(`node "${cur}"`)}};
 function mkf(){const n=$('#nf').value.trim().replace(/["'<>&]/g,'');if(!n){toast('Ketik nama berkas dulu, mis. contoh.js');$('#nf').focus();return}const p=R(n,HOME);mk(p);if(F[p]==null)F[p]='';$('#nf').value='';go(p);pan(dr,0)}
-$('#nb').onclick=mkf;$('#nf').onkeydown=e=>e.key==='Enter'&&mkf();
+$('#nb').onclick=mkf;$('#nf').onkeydown=e=>{if(e.key==='Enter')mkf()};
 $('#upb').onclick=$('#bOpen').onclick=()=>$('#up').click();
-$('#up').onchange=async e=>{let p;toast('Membaca berkas');for(const f of e.target.files){p=HOME+'/'+f.name.replace(/["'<>&\/]/g,'');F[p]=await f.text();mk(p)}e.target.value='';if(p){go(p);pan(dr,0);toast('Berkas dibuka')}};
+$('#up').onchange=async e=>{let p;toast('Membaca berkas');for(const f of e.target.files){if(/\.zip$/i.test(f.name)){await window.hkaUnzip(f);continue}p=HOME+'/'+f.name.replace(/["'<>&\/]/g,'');F[p]=await f.text();mk(p)}e.target.value='';if(p){go(p);pan(dr,0);toast('Berkas dibuka')}};
 /* beranda */
 const TY=[['js','JavaScript'],['json','JSON'],['html','HTML'],['css','CSS'],['py','Python'],['sh','Shell'],['md','Markdown'],['txt','Teks']];
 const TP={json:'{\n  \n}\n',html:'<!doctype html>\n<html lang="id">\n<head>\n  <meta charset="utf-8">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>Dokumen</title>\n</head>\n<body>\n  \n</body>\n</html>\n',sh:'#!/bin/sh\n',md:'# Judul\n',css:'/* Gaya */\n',py:'print("Halo")\n'};
@@ -125,7 +125,7 @@ const arrow='<span class="ad"><svg class="i" style="width:16px;height:16px"><use
 $('#sAct').innerHTML=u?'<button class="btn sec" data-a="pf">Profil</button><button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun'+arrow+'</button>';
 $('#cAcc').innerHTML=`<span class="tile"><svg class="i"><use href="#fo"/></svg></span><h3>${u?'Akun terhubung':'Mode tamu'}</h3><p>${u?E(u.email||nm):'Data tersimpan di perangkat ini. Masuk untuk sinkronisasi saat backend tersambung.'}</p><div class="row2">${u?'<button class="btn sec" data-a="pf">Profil</button><button class="btn sec" data-a="out">Keluar</button>':'<button class="btn sec" data-a="in">Masuk</button><button class="btn pri" data-a="up">Buat akun</button>'}</div>`}
 let nmT;$('#sNmIn').oninput=e=>{const v=e.target.value.trim();if(AUTH.user){clearTimeout(nmT);nmT=setTimeout(()=>{if(v&&v!==AUTH.user.name)AUTH.profile({name:v}).then(()=>acct()).catch(x=>toast(x.message))},700)}else{S.name=v;acct();save()}};
-function sqImg(f,n,t){return new Promise((ok,no)=>{if(!f||!/^image\//.test(f.type))return no(Error('Pilih file gambar'));const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),m=Math.min(im.width,im.height);x.fillStyle='#fff';x.fillRect(0,0,n,n);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,n,n);ok(c.toDataURL(t,.85))}catch(e){no(e)}URL.revokeObjectURL(u)};im.onerror=()=>{URL.revokeObjectURL(u);no(Error('Gambar tidak bisa dibaca'))};im.src=u})}
+function sqImg(f,n,t){return new Promise((ok,no)=>{if(!f||!/^image\//.test(f.type))return no(Error('Pilih file gambar'));const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),m=Math.min(im.width,im.height);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,n,n);x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,n,n);ok(c.toDataURL(t,.85))}catch(e){no(e)}URL.revokeObjectURL(u)};im.onerror=()=>{URL.revokeObjectURL(u);no(Error('Gambar tidak bisa dibaca'))};im.src=u})}
 $('#sPhB').onclick=()=>$('#sPhF').click();
 $('#sPhF').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!AUTH.user)return;try{await AUTH.profile({photo:await sqImg(f,256,'image/jpeg')});acct();toast('Foto profil diganti')}catch(x){toast(x.message==='no'?'Server belum terhubung':x.message)}};
 $('#sPhR').onclick=()=>{if(AUTH.user)AUTH.profile({photo:''}).then(()=>{acct();toast('Foto dihapus')}).catch(x=>toast(x.message))};
@@ -257,7 +257,7 @@ function openSearch(one){if(document.activeElement===ta&&ta.selectionEnd>ta.sele
 function jump(l,c,n){if(LL){bg.scrollTop=Math.max(0,(l-3)*LH);rb();setTimeout(()=>{const r=[...bc.children].find(x=>+x.dataset.i===l);if(r){r.classList.add('fl');setTimeout(()=>r.classList.remove('fl'),2200)}},120);return}const v=ta.value;let o=0;for(let i=0;i<l;i++)o=v.indexOf(NL,o)+1;ta.focus();ta.setSelectionRange(o+c,o+c+n);ta.scrollTop=Math.max(0,(l-3)*LH);sync();st()}
 $('#sSc').onclick=e=>{const b=e.target.closest('button');if(b){SO.sc=b.dataset.v;syncSO()}};
 $('#tgC').onclick=()=>{SO.cs=!SO.cs;syncSO()};$('#tgR').onclick=()=>{SO.rx=!SO.rx;syncSO()};
-$('#sq').oninput=()=>{clearTimeout(sT);sT=setTimeout(search,180)};$('#sq').onkeydown=e=>e.key==='Enter'&&search();
+$('#sq').oninput=()=>{clearTimeout(sT);sT=setTimeout(search,180)};$('#sq').onkeydown=e=>{if(e.key==='Enter')search()};
 $('#sRes').onclick=e=>{const b=e.target.closest('.hit');if(!b)return;const d=b.dataset;go(d.p);jump(+d.l,+d.c,+d.n)};
 /* simpan, ekspor, sinkron disk */
 const FS=!!window.showDirectoryPicker,HND={},ROOTS={},WR={},BINX=/\.(png|jpe?g|gif|webp|ico|pdf|zip|gz|mp[34]|mov|woff2?|ttf|otf|exe|bin|so|dll|wasm)$/i;
@@ -326,7 +326,7 @@ function openFa(p){if(F[p]==null)return;faP=p;$('#faT').textContent=base(p);$('#
 function faRen(){const n=$('#faR').value.trim().replace(/[\/\\"<>|]/g,'');if(!n||n===base(faP))return pan($('#fa'),0);const np=faP.slice(0,faP.lastIndexOf('/'))+'/'+n;if(F[np]!=null)return toast('Nama sudah dipakai');if(cur===faP)flush();F[np]=F[faP];delete F[faP];rec=rec.map(r=>r.p===faP?{...r,p:np}:r);OP=OP.map(p=>p===faP?np:p);const c=cur===faP;if(c)cur=np;pan($('#fa'),0);post();if(c)view();toast('Diganti: '+n)}
 function faDup(){if(cur===faP)flush();const e=faP.lastIndexOf('.'),b=faP.lastIndexOf('/'),st=e>b?faP.slice(0,e):faP,ex=e>b?faP.slice(e):'';let n=1,np;do np=st+'-salin'+(n>1?n:'')+ex;while(F[np]!=null&&++n);F[np]=F[faP];rec=[{p:np,t:Date.now()},...rec].slice(0,8);pan($('#fa'),0);post();toast('Diduplikasi: '+base(np))}
 function faDel(){if(cur===faP)flush();const p=faP;delete F[p];rec=rec.filter(r=>r.p!==p);OP=OP.filter(x=>x!==p);if(cur===p)cur=OP[0]||null;pan($('#fa'),0);post();toast('Berkas dihapus')}
-$('#faX').onclick=()=>pan($('#fa'),0);$('#faRs').onclick=faRen;$('#faR').onkeydown=e=>e.key==='Enter'&&faRen();
+$('#faX').onclick=()=>pan($('#fa'),0);$('#faRs').onclick=faRen;$('#faR').onkeydown=e=>{if(e.key==='Enter')faRen()};
 $('#fa').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;const a=b.dataset.f;if(a==='open'){pan($('#fa'),0);go(faP)}else if(a==='dup')faDup();else if(a==='hist'){rec=rec.filter(r=>r.p!==faP);pan($('#fa'),0);post()}else if(a==='del'){if(b.classList.contains('arm'))faDel();else{b.classList.add('arm');b.textContent='Tekan lagi untuk hapus';setTimeout(()=>{b.classList.remove('arm');b.textContent='Hapus berkas'},2500)}}});
 $('#vHome').addEventListener('click',e=>{const q=e.target.closest('[data-q]');q&&openFa(q.dataset.q)});
 function ld(on,t){$('#ld').hidden=!on;if(t)$('#ldt').textContent=t}
@@ -984,7 +984,7 @@ function aiNote(t,bad){const e=$('#aiMs');if(e){e.textContent=t;e.className='aih
 const aiBgH=()=>'<h4 class="aih4">Latar belakang</h4><div class="aisw2"><span>Lanjut walau pindah aplikasi</span><button class="aitg'+(AI.bg===false?'':' on')+'" data-ai="bgtg" aria-label="Kerja di latar belakang"></button></div><div class="aihint">Permintaan ke provider dijalankan lewat server Hka, jadi tetap jalan saat kamu pindah aplikasi. API key ikut lewat server Hka saat aktif. Perlu masuk akun.</div>';
 function aiXH(){const pr=AI.pr||[];return(AIP[AI.p].custom?'<h4 class="aih4">Identitas AI</h4><div class="aips"><button class="aiicb" data-ai="icp" aria-label="Ganti ikon"><img class="ail" src="'+aiIc(AI.p)+'" alt=""></button><div><input id="aiNn" class="f" maxlength="30" autocomplete="off" value="'+E(AI.nm||'')+'" placeholder="'+E(AIP[AI.p].n)+'"></div></div><div class="aibr"><button class="aibtn" data-ai="icp">Pilih ikon</button><button class="aibtn" data-ai="icr">Reset ikon dan nama</button></div><input type="file" id="aiIf" accept="image/*" hidden>':'<h4 class="aih4">Identitas AI</h4><div class="aihint">Nama dan ikon asli. Hanya penyedia Lainnya yang bisa diganti.</div>')+'<h4 class="aih4">Konfigurasi tersimpan</h4>'+(pr.length?pr.map((r,i)=>'<div class="aipre'+(r.id===AI.pa?' on':'')+'"><img class="ail" src="'+(r.ic||AIL[r.p])+'" alt=""><span><b>'+E(r.n)+'</b><i>'+E(AIP[r.p]?AIP[r.p].s:r.p)+' \u00b7 '+E(r.c&&r.c.model||'-')+'</i></span><button class="aibtn" data-ai="pru" data-i="'+i+'">Pakai</button><button class="aibtn dg" data-ai="prd" data-i="'+i+'">Hapus</button></div>').join(''):'<div class="aihint">Belum ada. Atur provider, model, dan instruksi di atas, lalu simpan.</div>')+'<div class="aibr"><input id="aiPn2" class="f" maxlength="30" placeholder="Nama konfigurasi"><button class="aibtn pr" data-ai="prs">Simpan konfigurasi</button></div>'}
 $('#aiSb').addEventListener('input',e=>{if(e.target.id==='aiNn'){AI.nm=e.target.value.trim().slice(0,30);aiSv();aiHead()}});
-$('#aiSb').addEventListener('change',async e=>{if(e.target.id!=='aiIf')return;const f=e.target.files[0];e.target.value='';if(!f)return;try{AI.ic=await sqImg(f,64,'image/jpeg');aiSv();aiHead();aiSetR()}catch(x){toast(x.message)}});
+$('#aiSb').addEventListener('change',async e=>{if(e.target.id!=='aiIf')return;const f=e.target.files[0];e.target.value='';if(!f)return;try{AI.ic=await sqImg(f,256,'image/webp');aiSv();aiHead();aiSetR()}catch(x){toast(x.message)}});
 function aiPre(a,b){const pr=AI.pr||(AI.pr=[]);if(a==='prs'){const p=AI.p,c=aic(p);if(!aiModel(p))return toast('Pilih model dulu');const n=($('#aiPn2').value.trim()||(aiName(p)+' \u00b7 '+aiModel(p))).slice(0,30),o={id:'',n,p,c:JSON.parse(JSON.stringify(Object.assign({},c,{model:aiModel(p)}))),nm:AI.nm||'',ic:AI.ic||''},i=pr.findIndex(r=>r.n===n);if(i<0&&pr.length>=12)return toast('Maksimal 12 konfigurasi');o.id=i<0?Date.now().toString(36):pr[i].id;if(i<0)pr.push(o);else pr[i]=o;AI.pa=o.id;aiSv();aiSetR();toast('Konfigurasi disimpan')}
 else{const i=+b.dataset.i,r=pr[i];if(!r)return;if(a==='prd'){pr.splice(i,1);if(AI.pa===r.id)AI.pa='';aiSv();aiSetR()}else{AI.p=AIP[r.p]?r.p:AI.p;AI.c[AI.p]=JSON.parse(JSON.stringify(r.c||{}));AI.nm=r.nm||'';AI.ic=r.ic||'';AI.pa=r.id;aiSv();aiHead();aiR();aiSetR();toast('Dipakai: '+r.n)}}}
 /* ===== pencarian web, sumber, saran, edit potongan ===== */
@@ -1904,13 +1904,13 @@ setUser(null);location.reload()};
 $('#lgY').focus()};
 
 /* masuk / daftar / reset / pemulihan lewat kode email */
-const EM={m:'auth',e:'',t:'',iv:0,w:0},hide=['#atabs','#ag','.gbr','#ain','#aup','#aEm','#aalt','#aG'];
+const EM={m:'auth',e:'',t:'',iv:0,w:0},hide=[];
 const T1={auth:['Masuk dengan email','Kami kirim kode 12 karakter ke emailmu. Akun dibuat otomatis kalau belum ada.'],
 reset:['Reset kata sandi','Masukkan email akunmu, kami kirim kode untuk membuat kata sandi baru.'],
 recover:['Pemulihan akun','Kehilangan akses? Verifikasi lewat email, buat kata sandi baru, dan semua perangkat dikeluarkan.']};
 function emStep(n){[1,2,3].forEach(i=>{$('#aeS'+i).hidden=i!==n})}
 function emTitle(){$('#at').textContent=T1[EM.m][0];const s=document.querySelector('#au .asub');if(s)s.textContent=T1[EM.m][1]}
-function emExit(){clearInterval(EM.iv);au.classList.remove('em');aerr('');setAm(am);const s=document.querySelector('#au .asub');if(s)s.textContent='Masuk untuk menyinkronkan proyek dan berkas ke akunmu.'}
+function emExit(){clearInterval(EM.iv);EM.su=null;au.classList.remove('em');aerr('');setAm(am);const s=document.querySelector('#au .asub');if(s)s.textContent='Masuk untuk menyinkronkan proyek dan berkas ke akunmu.'}
 window.hkaEmail=m=>{EM.m=m;au.classList.add('em');emTitle();emStep(1);aerr('');const u=$('#auU').value.trim();$('#aeE').value=/@/.test(u)?u:EM.e||'';setTimeout(()=>$('#aeE').focus(),60)};
 function emTick(n){clearInterval(EM.iv);EM.w=n;const t=$('#aeT'),b=$('#aeR'),f=()=>{t.textContent=EM.w>0?'('+EM.w+')':'';b.disabled=EM.w>0;if(EM.w<=0)clearInterval(EM.iv);else EM.w--};f();EM.iv=setInterval(f,1000)}
 function pwShow(u){const g=$('#pwg');if(!u||u.hasPw){g.hidden=true;return}g.hidden=false;$('#pwg1').value=$('#pwg2').value='';$('#pwgE').hidden=true;setTimeout(()=>$('#pwg1').focus(),50);setTimeout(()=>window.secGate&&window.secGate(),0)}
@@ -1927,7 +1927,7 @@ async function emVerify(){
 const code=cin.value.replace(/-/g,'');if(code.length<12)return;
 aerr('');cin.disabled=true;ld(1,'Memverifikasi…');
 try{
-if(EM.m==='auth'){const u=await fin(await api('POST','/otp/verify',{email:EM.e,purpose:'auth',code,dev:devId()}));setUser(u);emExit();pan(au,0);toast('Berhasil masuk');delete u.isNew;pwShow(u)}
+if(EM.m==='auth'){let u=await fin(await api('POST','/otp/verify',{email:EM.e,purpose:'auth',code,dev:devId()}));const nw=u.isNew,su=EM.su;delete u.isNew;setUser(u);emExit();pan(au,0);toast('Berhasil masuk');if(nw&&su){try{await AUTH.profile({username:su.u,password:su.p})}catch(x){toast(x.message)}}else if(su)toast('Akun sudah ada, kamu masuk');u=AUTH.user;setUser(u);pwShow(u)}
 else{const r=await api('POST','/otp/verify',{email:EM.e,purpose:EM.m,code});EM.t=r.reset;$('#aeMf').hidden=!r.mfa;$('#aeP1').value=$('#aeP2').value=$('#aeMf').value='';emStep(3);setTimeout(()=>$('#aeP1').focus(),60)}
 }catch(x){aerr(x.message==='no'?NOSRV:x.message);cin.value=''}
 ld(0);cin.disabled=false;if(!$('#aeS2').hidden)cin.focus()}
@@ -1935,7 +1935,6 @@ $('#aeG').onclick=emSend;$('#aeE').onkeydown=e=>{if(e.key==='Enter')emSend()};
 $('#aeR').onclick=()=>{$('#aeE').value=EM.e;emSend()};
 $('#aeW').onclick=()=>{clearInterval(EM.iv);emStep(1);setTimeout(()=>$('#aeE').focus(),60)};
 $('#aeX').onclick=emExit;
-$('#aEm').onclick=()=>hkaEmail('auth');
 document.querySelectorAll('[data-em]').forEach(b=>b.onclick=()=>hkaEmail(b.dataset.em));
 pwMeter($('#aeP1'),$('#aePm'));
 $('#aeP').onclick=async()=>{
@@ -1948,6 +1947,17 @@ catch(x){aerr(x.message==='no'?NOSRV:x.message)}
 ld(0);$('#aeP').disabled=false};
 $('#aeP2').onkeydown=e=>{if(e.key==='Enter')$('#aeP').click()};
 
+pwMeter($('#suP'),$('#suM'));
+async function suGo(){
+const e=$('#suE').value.trim().toLowerCase(),u=$('#suU').value.trim().toLowerCase(),p=$('#suP').value;aerr('');
+if(!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e))return aerr('Email tidak valid');
+if(!/^[a-z0-9_.]{3,20}$/.test(u))return aerr('Username 3-20 karakter: huruf kecil, angka, titik, garis bawah');
+if(!pwInfo(p).ok)return aerr('Kata sandi belum memenuhi semua persyaratan');
+const b=$('#suG');b.disabled=true;
+try{const r=await api('POST','/otp/send',{email:e,purpose:'auth',username:u,lang:lang()});EM.m='auth';EM.e=e;EM.su={u,p};au.classList.add('em');emTitle();$('#at').textContent='Verifikasi email';$('#aeEm').textContent=e;emStep(2);emTick(r.wait||45);cin.value='';setTimeout(()=>cin.focus(),60)}
+catch(x){aerr(x.message==='no'?NOSRV:x.message)}
+b.disabled=false}
+$('#suG').onclick=suGo;$('#suP').onkeydown=e=>{if(e.key==='Enter')suGo()};
 /* pengaturan: verifikasi dan ganti email */
 const _ac=acct;
 acct=function(){_ac();emRow()};
@@ -1980,4 +1990,43 @@ const c=$('#eoC');
 c.oninput=async()=>{c.value=fmtC(c.value);if(c.value.length!==14)return;er('');c.disabled=true;
 try{const j=await api('POST','/email/confirm',{email:to,code:c.value.replace(/-/g,'')});AUTH.user=j.user;acct();x();toast(k==='v'?'Email berhasil diverifikasi':'Email diganti')}
 catch(x2){er(x2.message==='no'?NOSRV:x2.message);c.value='';c.disabled=false;c.focus()}}}
+})();
+
+/* ===== HKA: buka berkas/folder/ZIP dari perangkat, skala HP mode situs desktop ===== */
+;(()=>{
+const BX=/\.(png|jpe?g|gif|webp|ico|bmp|svgz|mp3|mp4|wav|ogg|m4a|pdf|woff2?|ttf|otf|eot|exe|dll|so|dylib|bin|class|jar|7z|rar|gz|tgz|bz2|xz|mov|avi|mkv|webm|apk|ipa|iso|db|sqlite)$/i;
+window.hkaUnzip=async f=>{
+if(typeof DecompressionStream==='undefined'){toast('Browser ini belum bisa membuka ZIP');return 0}
+let n=0,first;toast('Membaca ZIP…');
+try{
+const buf=new Uint8Array(await f.arrayBuffer()),v=new DataView(buf.buffer),td=new TextDecoder();
+let e=-1;for(let i=buf.length-22;i>=Math.max(0,buf.length-66000);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+if(e<0)throw 0;
+const cnt=v.getUint16(e+10,true);let o=v.getUint32(e+16,true);
+for(let k=0;k<cnt&&v.getUint32(o,true)===0x02014b50;k++){
+const fl=v.getUint16(o+8,true),mt=v.getUint16(o+10,true),cs=v.getUint32(o+20,true),us=v.getUint32(o+24,true),nl=v.getUint16(o+28,true),el=v.getUint16(o+30,true),cl=v.getUint16(o+32,true),lh=v.getUint32(o+42,true),nm=td.decode(buf.subarray(o+46,o+46+nl));
+o+=46+nl+el+cl;
+if((fl&1)||nm.endsWith('/')||BX.test(nm)||us>5e6||(mt!==0&&mt!==8)||/(^|\/)(\.\.|node_modules|\.git|__MACOSX)(\/|$)/.test(nm))continue;
+const ds=lh+30+v.getUint16(lh+26,true)+v.getUint16(lh+28,true);
+let d=buf.subarray(ds,ds+cs);
+if(mt===8)d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+const t=td.decode(d);if(t.includes('\0'))continue;
+const p=HOME+'/'+nm.replace(/["'<>&]/g,'');F[p]=t;mk(p);first=first||p;n++}
+post();save();toast('Diimpor: '+n);if(first){setView('editor');go(first)}
+}catch(x){toast('ZIP tidak bisa dibaca')}
+return n};
+$('#upz').onchange=async e=>{for(const f of e.target.files)await window.hkaUnzip(f);e.target.value=''};
+window.hkaImport=()=>{
+if($('#imd'))return;
+const o=document.createElement('div');o.id='imd';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');
+o.innerHTML='<div class="lob"><h2>Buka dari perangkat</h2><p class="cap">Pilih yang mau dibuka</p><div class="imo"><button class="btn sec" data-i="f"><svg class="i"><use href="#u"/></svg>Berkas</button><button class="btn sec" data-i="d"><svg class="i"><use href="#fo"/></svg>Folder</button><button class="btn sec" data-i="z"><svg class="i"><use href="#dl"/></svg>ZIP</button></div><button class="lk" id="imX" type="button">Batal</button></div>';
+document.body.appendChild(o);
+o.onclick=e=>{if(e.target===o||e.target.id==='imX'){o.remove();return}const b=e.target.closest('[data-i]');if(!b)return;o.remove();$({f:'#up',d:'#upd',z:'#upz'}[b.dataset.i]).click()}};
+$('#bImp').onclick=window.hkaImport;
+$('#mm').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=b.dataset.m;if(m==='imf')$('#up').click();else if(m==='imd')$('#upd').click();else if(m==='imz')$('#upz').click()});
+/* HP yang membuka situs dalam mode desktop: perbesar sesuai lebar layar fisik */
+const de=document.documentElement;
+function fit(){let z=0;try{const sw=Math.min(screen.width,screen.height);if(matchMedia('(pointer:coarse)').matches&&sw>0&&sw<=640&&innerWidth>=sw*1.4)z=innerWidth/sw}catch(e){}
+if(z>1.05){de.setAttribute('data-dm','');de.style.zoom=z.toFixed(3)}else{de.removeAttribute('data-dm');de.style.zoom=''}}
+fit();addEventListener('resize',fit);
 })();

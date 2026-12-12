@@ -2199,6 +2199,12 @@ def otp_send():
         return err('Jenis kode tidak valid')
     if not EMAIL_RE.match(email):
         return err('Email tidak valid')
+    un = str(d.get('username') or '').strip().lower()
+    if pur == 'auth' and un:
+        if not re.fullmatch(r'[a-z0-9_.]{3,20}', un):
+            return err('Username 3-20 karakter: huruf kecil, angka, titik, garis bawah')
+        if q('SELECT 1 FROM hka_users WHERE username=? AND lower(email)<>?', (un, email)).fetchone():
+            return err('Username sudah dipakai', 409)
     if pur != 'auth' and not q('SELECT 1 FROM hka_users WHERE lower(email)=? LIMIT 1', (email,)).fetchone():
         return jsonify(ok=True, wait=45, len=OTP_LEN)  # jawaban sama, supaya email terdaftar tidak bisa ditebak
     return _otp_go(email, pur, 0, _mlang(d))
