@@ -6,9 +6,7 @@ Gabung ke app:   from hka_server import bp ; app.register_blueprint(bp)
 Daftar: HANYA lewat Firebase Auth (Google, GitHub, Apple, atau Microsoft). Setelah itu boleh atur username + kata sandi (/api/profile) lalu login lewat /api/login.
 
 Env (boleh di sugaapp.env):
-  TURSO_DATABASE_URL   URL Turso (libsql://nama-org.turso.io). Bila diisi, akun/login/berkas Hka disimpan di Turso (prioritas tertinggi).
-  TURSO_AUTH_TOKEN     token database Turso (wajib bila TURSO_DATABASE_URL diisi)
-  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Dipakai bila Turso kosong. Keduanya kosong = SQLite lokal.
+  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Kosong = SQLite lokal.
   HKA_SECRET           kunci tanda tangan token sesi (wajib diisi di produksi)
   HKA_FB_API_KEY       Firebase Web API key
   HKA_FB_AUTH_DOMAIN   mis. proyekmu.firebaseapp.com
@@ -32,7 +30,7 @@ Env (boleh di sugaapp.env):
   HKA_MAIL_DAILY       batas email per hari (default 380, free SendPulse 400)
   HKA_MAIL_MONTHLY     batas email per bulan (default 11500, free SendPulse 12000)
   HKA_MAIL_ALERT_FRAC  notifikasi login hanya dikirim bila pemakaian < pecahan ini dari batas (default 0.6)
-Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL), libsql (hanya bila pakai TURSO_DATABASE_URL).
+Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
@@ -82,72 +80,9 @@ HOME = '/home/user/'
 
 if URL.startswith('prisma'):
     raise RuntimeError('DATABASE_URL harus URL Postgres langsung (postgres://...), bukan prisma+postgres:// (Accelerate).')
-TURSO_URL = os.environ.get('TURSO_DATABASE_URL', '').strip()
-TURSO_TOKEN = os.environ.get('TURSO_AUTH_TOKEN', '').strip()
-TURSO = bool(TURSO_URL)
-if TURSO:
-    if not TURSO_TOKEN and TURSO_URL.startswith(('libsql://', 'https://', 'wss://')):
-        raise RuntimeError('TURSO_AUTH_TOKEN wajib diisi bila TURSO_DATABASE_URL diisi.')
-    import libsql
-PG = not TURSO and URL.startswith(('postgres://', 'postgresql://'))
+PG = URL.startswith(('postgres://', 'postgresql://'))
 if PG:
     import psycopg2, psycopg2.extras
-
-
-class _Row(tuple):
-    """Baris hasil libsql: bisa diakses lewat indeks atau nama kolom, seperti sqlite3.Row."""
-    def __new__(cls, names, vals):
-        r = super().__new__(cls, vals)
-        r._n = list(names)
-        return r
-
-    def __getitem__(self, k):
-        return tuple.__getitem__(self, self._n.index(k) if isinstance(k, str) else k)
-
-    def keys(self):
-        return list(self._n)
-
-
-class _TC:
-    """Pembungkus cursor libsql supaya baris berupa _Row."""
-    def __init__(self, cur):
-        self._c = cur
-
-    def execute(self, sql, args=()):
-        self._c.execute(sql, tuple(args))
-        return self
-
-    def _names(self):
-        return [d[0] for d in (self._c.description or [])]
-
-    def fetchone(self):
-        r = self._c.fetchone()
-        return None if r is None else _Row(self._names(), r)
-
-    def fetchall(self):
-        n = self._names()
-        return [_Row(n, r) for r in self._c.fetchall()]
-
-    def __iter__(self):
-        return iter(self.fetchall())
-
-    def __getattr__(self, k):
-        return getattr(self._c, k)
-
-
-class _TCONN:
-    """Pembungkus koneksi libsql: antarmuka sama dengan sqlite3 yang dipakai kode lain."""
-    def __init__(self, c):
-        self._c = c
-
-    def cursor(self):
-        return _TC(self._c.cursor())
-
-    def execute(self, sql, args=()):
-        return self.cursor().execute(sql, args)
-
-    def __getattr__(self, k):
-        return getattr(self._c, k)
 
 
 def _secret():
@@ -221,8 +156,6 @@ def _connect():
             _POOL.putconn(c, close=True)
             c = _POOL.getconn()
         return _PC(c, True)
-    if TURSO:
-        return _TCONN(libsql.connect(TURSO_URL, auth_token=TURSO_TOKEN))
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
@@ -233,7 +166,7 @@ def _init():
     pk = 'SERIAL' if PG else 'INTEGER'
     c = _connect()
     cur = c.cursor()
-    if not PG and not TURSO:
+    if not PG:
         cur.execute('PRAGMA journal_mode=WAL')
     cur.execute(f'CREATE TABLE IF NOT EXISTS hka_users(id {pk} PRIMARY KEY, gid TEXT UNIQUE NOT NULL, email TEXT, name TEXT, created BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
@@ -355,23 +288,6 @@ def _verify(tok):
         d = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
         g.tk = d
         return d['u'] if d['e'] > time.time() else None
-    except Exception:
-        return None
-
-
-def _tk_make(uid, path, ttl=600):
-    body = base64.urlsafe_b64encode(json.dumps({'u': uid, 'p': path, 'e': int(time.time()) + ttl}).encode()).decode().rstrip('=')
-    return body + '.' + hmac.new(SECRET, ('dl:' + body).encode(), hashlib.sha256).hexdigest()
-
-
-def _tk_uid(k, path):
-    """Tiket unduh sekali-bentuk: terikat ke path, umur pendek. Balikkan uid atau None."""
-    try:
-        body, sig = k.split('.')
-        if not hmac.compare_digest(sig, hmac.new(SECRET, ('dl:' + body).encode(), hashlib.sha256).hexdigest()):
-            return None
-        d = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
-        return d['u'] if d['e'] > time.time() and d['p'] == path else None
     except Exception:
         return None
 
@@ -1075,7 +991,7 @@ def hka_chat():
 
 @bp.get('/health')
 def health():
-    return jsonify(ok=not INIT_ERR, db='turso' if TURSO else 'postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
+    return jsonify(ok=not INIT_ERR, db='postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
 
 
 @bp.get('/api/config')
@@ -1335,32 +1251,11 @@ def files_put():
     return jsonify(ok=True)
 
 
-@bp.post('/api/dl-ticket')
-def dl_ticket():
+@bp.get('/api/zip')
+def zip_all():
     u = _user()
     if not u:
         return err('Belum masuk', 401)
-    p = (request.get_json(silent=True) or {}).get('path', '')
-    if not isinstance(p, str) or not p or len(p) > 1000:
-        return err('Path tidak valid')
-    return jsonify(k=_tk_make(u['id'], p))
-
-
-@bp.post('/api/logout')
-def logout():
-    # token tanpa status di server; klien membuangnya. Endpoint ini hanya konfirmasi.
-    return jsonify(ok=True)
-
-
-@bp.get('/api/zip')
-def zip_all():
-    uid = _tk_uid(request.args.get('k', ''), '*zip') if request.args.get('k') else None
-    if not uid:
-        u = _user()
-        if not u:
-            return err('Belum masuk', 401)
-        uid = u['id']
-    u = {'id': uid}
     buf = tempfile.TemporaryFile()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for r in q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall():
@@ -1435,14 +1330,10 @@ def blob_put():
 
 @bp.get('/api/blob')
 def blob_get():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
     p = request.args.get('path', '')
-    uid = _tk_uid(request.args.get('k', ''), p) if request.args.get('k') else None
-    if not uid:
-        u = _user()
-        if not u:
-            return err('Belum masuk', 401)
-        uid = u['id']
-    u = {'id': uid}
     r = q('SELECT fid,mime FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
     fp = _bp(u['id'], r['fid']) if r else ''
     if not r or not os.path.exists(fp):
@@ -2241,12 +2132,6 @@ def otp_send():
         return err('Jenis kode tidak valid')
     if not EMAIL_RE.match(email):
         return err('Email tidak valid')
-    un = str(d.get('username') or '').strip().lower()
-    if pur == 'auth' and un:
-        if not re.fullmatch(r'[a-z0-9_.]{3,20}', un):
-            return err('Username 3-20 karakter: huruf kecil, angka, titik, garis bawah')
-        if q('SELECT 1 FROM hka_users WHERE username=? AND lower(email)<>?', (un, email)).fetchone():
-            return err('Username sudah dipakai', 409)
     if pur != 'auth' and not q('SELECT 1 FROM hka_users WHERE lower(email)=? LIMIT 1', (email,)).fetchone():
         return jsonify(ok=True, wait=45, len=OTP_LEN)  # jawaban sama, supaya email terdaftar tidak bisa ditebak
     return _otp_go(email, pur, 0, _mlang(d))
@@ -2371,11 +2256,16 @@ def create_app():
     def _pg(**_k):
         return page()
     for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>',
-                             '/auth', '/auth/login', '/auth/signup')):
+                             '/auth', '/auth/login', '/auth/signup', '/roblox/')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
     @app.route('/hka-lang.js')
     def _hka_lang_js():
         r = send_file(os.path.join(HERE, 'hka-lang.js'), mimetype='application/javascript')
+        r.headers['Cache-Control'] = 'no-cache'
+        return r
+    @app.route('/hka-roblox.js')
+    def _hka_rbx_js():
+        r = send_file(os.path.join(HERE, 'hka-roblox.js'), mimetype='application/javascript')
         r.headers['Cache-Control'] = 'no-cache'
         return r
     @app.route('/hka-app.js')
