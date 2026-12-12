@@ -6,7 +6,9 @@ Gabung ke app:   from hka_server import bp ; app.register_blueprint(bp)
 Daftar: HANYA lewat Firebase Auth (Google, GitHub, Apple, atau Microsoft). Setelah itu boleh atur username + kata sandi (/api/profile) lalu login lewat /api/login.
 
 Env (boleh di sugaapp.env):
-  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Kosong = SQLite lokal.
+  TURSO_DATABASE_URL   URL Turso (libsql://nama-org.turso.io). Bila diisi, akun/login/berkas Hka disimpan di Turso (prioritas tertinggi).
+  TURSO_AUTH_TOKEN     token database Turso (wajib bila TURSO_DATABASE_URL diisi)
+  DATABASE_URL         URL Postgres langsung dari Prisma (postgres://...). Dipakai bila Turso kosong. Keduanya kosong = SQLite lokal.
   HKA_SECRET           kunci tanda tangan token sesi (wajib diisi di produksi)
   HKA_FB_API_KEY       Firebase Web API key
   HKA_FB_AUTH_DOMAIN   mis. proyekmu.firebaseapp.com
@@ -24,13 +26,23 @@ Env (boleh di sugaapp.env):
   PORT / HKA_PORT      port saat jalan sendiri (PORT dari host dipakai dulu, default 5100)
   HKA_DB               lokasi SQLite bila DATABASE_URL kosong (default hka.db)
   HKA_DATA             folder berkas besar/biner/gambar/zip (default ./hka_data)
-  HKA_QUOTA            kuota per akun dalam byte (default 100000000 = 100 MB)
+  HKA_QUOTA            (lama, tidak dipakai lagi; kuota sekarang per tier, lihat HKA_QUOTA_FREE/PRO)
+  HKA_QUOTA_FREE       kuota tier Free dalam byte (default 100034150 = 95,4 MiB)
+  HKA_QUOTA_PRO        kuota tier Pro dalam byte (default 1073741824 = 1 GiB)
+  HKA_FREE_WEEKLY / HKA_PRO_WEEKLY   batas pesan AI per minggu, semua AI digabung (default 200 / 1000)
+  HKA_EXPORT_FREE      batas ekspor proyek per bulan tier Free (default 3); HKA_AI_SLOTS slot relay AI (default 24)
+  HKA_BANNER_MAX_MB    ukuran maks banner akun setelah dikompres (default 6)
+  HKA_PRO_PRICE / HKA_PRO_DAYS   harga Pro (default 25000) dan masa aktif per pembelian (default 30 hari)
+  MIDTRANS_SERVER_KEY  Server Key Midtrans (wajib agar pembayaran jalan); MIDTRANS_PRODUCTION=1 untuk live
+  MIDTRANS_PAYMENTS    opsional, daftar metode Snap dipisah koma (kosong = semua yang aktif di dashboard)
+  HKA_PUBLIC_URL       URL app untuk halaman selesai bayar (opsional)
+  HKA_ADMINS           email/username dipisah koma yang selalu Pro
   HKA_SMTP_HOST/PORT/USER/PASS, HKA_MAIL_FROM, HKA_MAIL_NAME  SendPulse SMTP (lihat hka_mail.py)
   HKA_MAIL_HOURLY      batas email per jam (default 45, free SendPulse 50)
   HKA_MAIL_DAILY       batas email per hari (default 380, free SendPulse 400)
   HKA_MAIL_MONTHLY     batas email per bulan (default 11500, free SendPulse 12000)
   HKA_MAIL_ALERT_FRAC  notifikasi login hanya dikirim bila pemakaian < pecahan ini dari batas (default 0.6)
-Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL).
+Dependensi: flask, psycopg2-binary (hanya bila pakai DATABASE_URL), libsql (hanya bila pakai TURSO_DATABASE_URL).
 """
 import base64, hashlib, hmac, io, json, mimetypes, os, re, secrets, shutil, sqlite3, subprocess, tempfile, time, urllib.request, urllib.error, zipfile
 import ipaddress, socket, urllib.parse, threading, queue
@@ -53,7 +65,21 @@ ORIGINS = [o.strip().rstrip('/').lower() for o in os.environ.get('HKA_ORIGIN', '
 FB_KEY = os.environ.get('HKA_FB_API_KEY', '').strip()
 FB_PROJECT = os.environ.get('HKA_FB_PROJECT_ID', '').strip()
 MAX_FILE = 8 * 1024 * 1024          # berkas teks yang disimpan di database (lebih besar jadi blob di disk)
-QUOTA = int(os.environ.get('HKA_QUOTA', 100_000_000))   # 100 MB per akun
+QUOTA = int(os.environ.get('HKA_QUOTA', 100_000_000))   # lama; kuota nyata per tier di bawah
+QUOTA_FREE = int(os.environ.get('HKA_QUOTA_FREE', 100_034_150))   # 95,4 MiB
+QUOTA_PRO = int(os.environ.get('HKA_QUOTA_PRO', 1_073_741_824))   # 1 GiB
+FREE_WEEKLY = int(os.environ.get('HKA_FREE_WEEKLY', 200))
+PRO_WEEKLY = int(os.environ.get('HKA_PRO_WEEKLY', 1000))
+EXPORT_FREE = int(os.environ.get('HKA_EXPORT_FREE', 3))          # ekspor per bulan tier Free
+BANNER_MAX = int(os.environ.get('HKA_BANNER_MAX_MB', 6)) * 1_000_000
+FREE_MAXTOK = int(os.environ.get('HKA_FREE_MAXTOK', 8192))
+PRO_PRICE = int(os.environ.get('HKA_PRO_PRICE', 25000))
+PRO_DAYS = int(os.environ.get('HKA_PRO_DAYS', 30))
+MT_KEY = os.environ.get('MIDTRANS_SERVER_KEY', '').strip()
+MT_PROD = os.environ.get('MIDTRANS_PRODUCTION', '') == '1'
+MT_PAYS = [x.strip() for x in os.environ.get('MIDTRANS_PAYMENTS', '').split(',') if x.strip()]
+PUBLIC_URL = os.environ.get('HKA_PUBLIC_URL', '').strip().rstrip('/')
+ADMINS = {x.strip().lower() for x in os.environ.get('HKA_ADMINS', '').split(',') if x.strip()}
 DATA = os.environ.get('HKA_DATA', os.path.join(HERE, 'hka_data'))
 TOKEN_TTL = 30 * 86400
 SOL_KEY = os.environ.get('HKA_SOL_KEY', '').strip()
@@ -80,9 +106,72 @@ HOME = '/home/user/'
 
 if URL.startswith('prisma'):
     raise RuntimeError('DATABASE_URL harus URL Postgres langsung (postgres://...), bukan prisma+postgres:// (Accelerate).')
-PG = URL.startswith(('postgres://', 'postgresql://'))
+TURSO_URL = os.environ.get('TURSO_DATABASE_URL', '').strip()
+TURSO_TOKEN = os.environ.get('TURSO_AUTH_TOKEN', '').strip()
+TURSO = bool(TURSO_URL)
+if TURSO:
+    if not TURSO_TOKEN and TURSO_URL.startswith(('libsql://', 'https://', 'wss://')):
+        raise RuntimeError('TURSO_AUTH_TOKEN wajib diisi bila TURSO_DATABASE_URL diisi.')
+    import libsql
+PG = not TURSO and URL.startswith(('postgres://', 'postgresql://'))
 if PG:
     import psycopg2, psycopg2.extras
+
+
+class _Row(tuple):
+    """Baris hasil libsql: bisa diakses lewat indeks atau nama kolom, seperti sqlite3.Row."""
+    def __new__(cls, names, vals):
+        r = super().__new__(cls, vals)
+        r._n = list(names)
+        return r
+
+    def __getitem__(self, k):
+        return tuple.__getitem__(self, self._n.index(k) if isinstance(k, str) else k)
+
+    def keys(self):
+        return list(self._n)
+
+
+class _TC:
+    """Pembungkus cursor libsql supaya baris berupa _Row."""
+    def __init__(self, cur):
+        self._c = cur
+
+    def execute(self, sql, args=()):
+        self._c.execute(sql, tuple(args))
+        return self
+
+    def _names(self):
+        return [d[0] for d in (self._c.description or [])]
+
+    def fetchone(self):
+        r = self._c.fetchone()
+        return None if r is None else _Row(self._names(), r)
+
+    def fetchall(self):
+        n = self._names()
+        return [_Row(n, r) for r in self._c.fetchall()]
+
+    def __iter__(self):
+        return iter(self.fetchall())
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
+
+
+class _TCONN:
+    """Pembungkus koneksi libsql: antarmuka sama dengan sqlite3 yang dipakai kode lain."""
+    def __init__(self, c):
+        self._c = c
+
+    def cursor(self):
+        return _TC(self._c.cursor())
+
+    def execute(self, sql, args=()):
+        return self.cursor().execute(sql, args)
+
+    def __getattr__(self, k):
+        return getattr(self._c, k)
 
 
 def _secret():
@@ -156,6 +245,8 @@ def _connect():
             _POOL.putconn(c, close=True)
             c = _POOL.getconn()
         return _PC(c, True)
+    if TURSO:
+        return _TCONN(libsql.connect(TURSO_URL, auth_token=TURSO_TOKEN))
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     return c
@@ -166,7 +257,7 @@ def _init():
     pk = 'SERIAL' if PG else 'INTEGER'
     c = _connect()
     cur = c.cursor()
-    if not PG:
+    if not PG and not TURSO:
         cur.execute('PRAGMA journal_mode=WAL')
     cur.execute(f'CREATE TABLE IF NOT EXISTS hka_users(id {pk} PRIMARY KEY, gid TEXT UNIQUE NOT NULL, email TEXT, name TEXT, created BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_files(uid INTEGER, path TEXT, content TEXT, updated BIGINT, PRIMARY KEY(uid,path))')
@@ -181,8 +272,13 @@ def _init():
     cur.execute('CREATE TABLE IF NOT EXISTS hka_mail(k TEXT PRIMARY KEY, n INTEGER)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_rl(k TEXT PRIMARY KEY, n INTEGER, ts BIGINT)')
     cur.execute('CREATE TABLE IF NOT EXISTS hka_fail(k TEXT PRIMARY KEY, n INTEGER, ts BIGINT, until BIGINT)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_orders(oid TEXT PRIMARY KEY, uid INTEGER, amount INTEGER, status TEXT, created BIGINT, paid BIGINT, method TEXT)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_usage(uid INTEGER, wk INTEGER, n INTEGER, PRIMARY KEY(uid,wk))')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_usage_ids(k TEXT PRIMARY KEY, ts BIGINT)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_reports(rid TEXT PRIMARY KEY, uid INTEGER, prio INTEGER, msg TEXT, ts BIGINT, status TEXT)')
+    cur.execute('CREATE TABLE IF NOT EXISTS hka_versions(uid INTEGER, path TEXT, ts BIGINT, content TEXT, PRIMARY KEY(uid,path,ts))')
     c.commit()
-    for col in ('email_ok INTEGER DEFAULT 0', 'username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0', 'totp_sec TEXT', 'totp_on INTEGER DEFAULT 0', 'totp_last BIGINT DEFAULT 0', 'rc TEXT', 'tmin BIGINT DEFAULT 0'):
+    for col in ('email_ok INTEGER DEFAULT 0', 'username TEXT', 'pw_salt TEXT', 'pw_hash TEXT', 'photo TEXT', 'ai_set TEXT', 'ai_ts BIGINT', 'photo_c INTEGER', 'sol_used INTEGER DEFAULT 0', 'totp_sec TEXT', 'totp_on INTEGER DEFAULT 0', 'totp_last BIGINT DEFAULT 0', 'rc TEXT', 'tmin BIGINT DEFAULT 0', 'pro_until BIGINT DEFAULT 0', "banner TEXT DEFAULT ''"):
         try:
             cur.execute('ALTER TABLE hka_users ADD COLUMN ' + ('IF NOT EXISTS ' if PG else '') + col)
             c.commit()
@@ -292,6 +388,23 @@ def _verify(tok):
         return None
 
 
+def _tk_make(uid, path, ttl=600):
+    body = base64.urlsafe_b64encode(json.dumps({'u': uid, 'p': path, 'e': int(time.time()) + ttl}).encode()).decode().rstrip('=')
+    return body + '.' + hmac.new(SECRET, ('dl:' + body).encode(), hashlib.sha256).hexdigest()
+
+
+def _tk_uid(k, path):
+    """Tiket unduh sekali-bentuk: terikat ke path, umur pendek. Balikkan uid atau None."""
+    try:
+        body, sig = k.split('.')
+        if not hmac.compare_digest(sig, hmac.new(SECRET, ('dl:' + body).encode(), hashlib.sha256).hexdigest()):
+            return None
+        d = json.loads(base64.urlsafe_b64decode(body + '=' * (-len(body) % 4)))
+        return d['u'] if d['e'] > time.time() and d['p'] == path else None
+    except Exception:
+        return None
+
+
 def _user(pending=False):
     h = request.headers.get('Authorization', '')
     uid = _verify(h[7:] if h.startswith('Bearer ') else request.args.get('t', ''))
@@ -302,7 +415,12 @@ def _user(pending=False):
 
 
 def _pub(u):
-    return {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'emailOk': bool(u['email_ok']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ}
+    d = {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'emailOk': bool(u['email_ok']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ}
+    try:
+        d.update(_tpub(u['id']))
+    except Exception:
+        d.update(tier='free', proUntil=0)
+    return d
 
 
 def err(msg, code=400):
@@ -359,7 +477,7 @@ def cors(r):
     if o and ('*' in ORIGINS or o.rstrip('/').lower() in ORIGINS):
         r.headers['Access-Control-Allow-Origin'] = o
         r.headers['Vary'] = 'Origin'
-        r.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
+        r.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Hka-Mid'
         r.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
         r.headers['Access-Control-Expose-Headers'] = 'X-Sol-Left, X-Job-Status, X-Job-Type, X-Job-Next, X-Job-Done'
     return r
@@ -490,18 +608,26 @@ def ai_proxy():
     m = d.get('method') if d.get('method') in ('GET', 'POST') else 'POST'
     if pu.scheme != 'https' or not pu.hostname or not _pubhost(pu.hostname):
         return err('URL provider tidak valid.')
+    _g = _ai_gate(usr, pu.hostname, m)
+    if _g:
+        return _g
     hd = {k: str(v) for k, v in (d.get('headers') or {}).items() if k.lower() in _AIH}
     body = d.get('body')
     data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
+    data = _tier_body(usr['id'], data)
     try:
         u, hd, used = _fill_keys(usr['id'], u, hd)
     except hka_crypto.CryptoError as ex:
         return err(str(ex), 400)
+    if not _PQ.acquire(0 if _is_pro(usr['id']) else 1):
+        return err('Server AI sedang penuh. Coba lagi sebentar.', 503)
+    _rel = _once(_PQ.release)
     try:
         r = _opener.open(urllib.request.Request(u, data=data, headers=hd, method=m), timeout=300)
     except urllib.error.HTTPError as e:
         r = e
     except Exception:
+        _rel()
         return err('Relay gagal terhubung ke provider.', 502)
     if used and (getattr(r, 'status', None) or r.code) >= 400:
         r = _Redacted(r, used)
@@ -527,7 +653,9 @@ def ai_proxy():
         finally:
             stop.set()
     code = getattr(r, 'status', None) or r.code
-    return Response(gen(), status=code, content_type=ctype, headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
+    resp = Response(gen(), status=code, content_type=ctype, headers={'X-Accel-Buffering': 'no', 'Cache-Control': 'no-cache'})
+    resp.call_on_close(_rel)
+    return resp
 
 
 # ---- job AI latar belakang: model tetap jalan di server walau klien terputus ----
@@ -574,6 +702,20 @@ def _job_run(j, r):
 
 
 def _job_start(j, u, m, hd, data, used=()):
+    if not _PQ.acquire(j.get('prio', 1)):
+        with j['cv']:
+            j['status'], j['ctype'] = 503, 'application/json'
+            j['buf'] += json.dumps({'error': {'message': 'Server AI sedang penuh. Coba lagi sebentar.'}}).encode()
+            j['done'] = True
+            j['cv'].notify_all()
+        return
+    try:
+        _job_start0(j, u, m, hd, data, used)
+    finally:
+        _PQ.release()
+
+
+def _job_start0(j, u, m, hd, data, used=()):
     j['t0'] = time.time()
     j['h'] = urllib.parse.urlparse(u).hostname
     try:
@@ -616,9 +758,13 @@ def ai_job_start():
     m = d.get('method') if d.get('method') in ('GET', 'POST') else 'POST'
     if pu.scheme != 'https' or not pu.hostname or not _pubhost(pu.hostname):
         return err('URL provider tidak valid.')
+    _g = _ai_gate(usr, pu.hostname, m)
+    if _g:
+        return _g
     hd = {k: str(v) for k, v in (d.get('headers') or {}).items() if k.lower() in _AIH}
     body = d.get('body')
     data = body.encode() if m == 'POST' and isinstance(body, str) and len(body) < 8_000_000 else None
+    data = _tier_body(usr['id'], data)
     try:
         u, hd, used = _fill_keys(usr['id'], u, hd)
     except hka_crypto.CryptoError as ex:
@@ -629,7 +775,7 @@ def ai_job_start():
             return err('Terlalu banyak permintaan AI berjalan sekaligus.', 429)
         jid = secrets.token_urlsafe(12)
         j = {'uid': usr['id'], 'ts': time.time(), 'buf': bytearray(), 'cv': threading.Condition(), 'status': None,
-             'ctype': '', 'done': False, 'stop': threading.Event(), 'err': ''}
+             'ctype': '', 'done': False, 'stop': threading.Event(), 'err': '', 'prio': 0 if _is_pro(usr['id']) else 1}
         _JOBS[jid] = j
     threading.Thread(target=_job_start, args=(j, u, m, hd, data, used), daemon=True).start()
     return jsonify(id=jid)
@@ -861,6 +1007,9 @@ def hka_chat():
     d = request.get_json(silent=True) or {}
     if not isinstance(d.get('messages'), list):
         return err('Body tidak valid.')
+    _g = _ai_spend(u['id'])
+    if _g:
+        return _g
     w = _ag_user_ok(u['id'])
     if w:
         return err('Terlalu cepat. Tunggu %d detik lalu kirim lagi (batas %d pesan per menit).' % (w, AG_URPM), 429)
@@ -991,7 +1140,7 @@ def hka_chat():
 
 @bp.get('/health')
 def health():
-    return jsonify(ok=not INIT_ERR, db='postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
+    return jsonify(ok=not INIT_ERR, db='turso' if TURSO else 'postgres' if PG else 'sqlite', error=INIT_ERR or None), (500 if INIT_ERR else 200)
 
 
 @bp.get('/api/config')
@@ -1240,9 +1389,12 @@ def files_put():
         if len(t) > MAX_FILE:
             return err('Berkas terlalu besar: ' + p, 413)
         total += len(t)
-    if _used(u['id']) + total > QUOTA:
+    if _used(u['id']) + total > _quota(u['id']):
         return err('Penyimpanan penuh', 413)
+    pro = _is_pro(u['id'])
     for p, t in put.items():
+        if pro:
+            _snap(u['id'], p, t, now)
         q('INSERT INTO hka_files(uid,path,content,updated) VALUES(?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET content=excluded.content,updated=excluded.updated', (u['id'], p, t, now))
     for p in dele:
         if _path_ok(p):
@@ -1251,11 +1403,32 @@ def files_put():
     return jsonify(ok=True)
 
 
-@bp.get('/api/zip')
-def zip_all():
+@bp.post('/api/dl-ticket')
+def dl_ticket():
     u = _user()
     if not u:
         return err('Belum masuk', 401)
+    p = (request.get_json(silent=True) or {}).get('path', '')
+    if not isinstance(p, str) or not p or len(p) > 1000:
+        return err('Path tidak valid')
+    return jsonify(k=_tk_make(u['id'], p))
+
+
+@bp.post('/api/logout')
+def logout():
+    # token tanpa status di server; klien membuangnya. Endpoint ini hanya konfirmasi.
+    return jsonify(ok=True)
+
+
+@bp.get('/api/zip')
+def zip_all():
+    uid = _tk_uid(request.args.get('k', ''), '*zip') if request.args.get('k') else None
+    if not uid:
+        u = _user()
+        if not u:
+            return err('Belum masuk', 401)
+        uid = u['id']
+    u = {'id': uid}
     buf = tempfile.TemporaryFile()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
         for r in q('SELECT path,content FROM hka_files WHERE uid=?', (u['id'],)).fetchall():
@@ -1288,7 +1461,644 @@ def meta():
         return err('Belum masuk', 401)
     bl = {r['path']: {'size': int(r['size']), 'mime': r['mime'], 'updated': r['updated']} for r in q('SELECT path,size,mime,updated FROM hka_blobs WHERE uid=?', (u['id'],)).fetchall()}
     dirs = [r['path'] for r in q('SELECT path FROM hka_dirs WHERE uid=?', (u['id'],)).fetchall()]
-    return jsonify(blobs=bl, dirs=dirs, used=_used(u['id']), quota=QUOTA)
+    return jsonify(blobs=bl, dirs=dirs, used=_used(u['id']), quota=_quota(u['id']), tier='pro' if _is_pro(u['id']) else 'free')
+
+
+# ===== TIER FREE/PRO, pembayaran Midtrans, fitur Pro (riwayat versi, backup) =====
+_PAYLOCK = threading.Lock()
+_FREE_AI = {'api.openai.com': 'ChatGPT', 'api.anthropic.com': 'Claude',
+            'generativelanguage.googleapis.com': 'Gemini', 'api.deepseek.com': 'DeepSeek'}
+VER_GAP, VER_MAX, VER_TOTAL = 120, 30, 100_000_000   # jeda snapshot (detik), versi per berkas, total byte riwayat per akun
+BACKUP_KEEP, BACKUP_MAX = 5, 200_000_000             # jumlah backup disimpan, batas teks per backup (byte)
+
+
+def _now():
+    return int(time.time())
+
+
+def _pro_until(uid):
+    r = q('SELECT pro_until FROM hka_users WHERE id=?', (uid,)).fetchone()
+    return int((r['pro_until'] if r else 0) or 0)
+
+
+def _is_pro(uid):
+    if ADMINS:
+        r = q('SELECT email,username FROM hka_users WHERE id=?', (uid,)).fetchone()
+        if r and ((r['email'] or '').lower() in ADMINS or (r['username'] or '').lower() in ADMINS):
+            return True
+    return _pro_until(uid) > _now()
+
+
+def _quota(uid):
+    return QUOTA_PRO if _is_pro(uid) else QUOTA_FREE
+
+
+def _wk():
+    return (int(time.time() + 25200) // 86400 + 3) // 7      # minggu mulai Senin 00:00 WIB
+
+
+def _wk_reset(wk):
+    return ((wk + 1) * 7 - 3) * 86400 - 25200
+
+
+def _tpub(uid):
+    pro = _is_pro(uid)
+    m = _bn_meta(uid)
+    return {'tier': 'pro' if pro else 'free', 'proUntil': _pro_until(uid), 'banner': m if (pro and m.get('m')) else {}}
+
+
+def _tier_view(uid):
+    wk = _wk()
+    r = q('SELECT n FROM hka_usage WHERE uid=? AND wk=?', (uid, wk)).fetchone()
+    d = _tpub(uid)
+    pro = d['tier'] == 'pro'
+    mo = q('SELECT n FROM hka_usage WHERE uid=? AND wk=?', (uid, _mo())).fetchone()
+    u = q('SELECT email,username FROM hka_users WHERE id=?', (uid,)).fetchone()
+    d.update(pro=pro, price=PRO_PRICE, days=PRO_DAYS, quota=_quota(uid), used=_used(uid), admin=bool(u and _is_admin(u)),
+             ai={'used': int(r['n']) if r else 0, 'limit': PRO_WEEKLY if pro else FREE_WEEKLY, 'resetAt': _wk_reset(wk)},
+             exp={'limit': -1 if pro else EXPORT_FREE, 'used': int(mo['n']) if mo else 0})
+    return d
+
+
+def _ai_spend(uid):
+    """Hitung 1 pesan AI (sekali per X-Hka-Mid): Free 200/minggu, Pro 1000/minggu. None = lolos."""
+    mid = (request.headers.get('X-Hka-Mid') or '')[:40]
+    k = '%d:%s' % (uid, mid)
+    if mid and q('SELECT 1 AS x FROM hka_usage_ids WHERE k=?', (k,)).fetchone():
+        return None
+    wk = _wk()
+    pro = _is_pro(uid)
+    lim = PRO_WEEKLY if pro else FREE_WEEKLY
+    r = q('SELECT n FROM hka_usage WHERE uid=? AND wk=?', (uid, wk)).fetchone()
+    if r and int(r['n']) >= lim:
+        return jsonify(error='Jatah %d pesan AI minggu ini habis (reset Senin 00.00 WIB).%s' % (lim, '' if pro else ' Upgrade ke Pro untuk %d pesan/minggu.' % PRO_WEEKLY), need='quota'), 402
+    q('INSERT INTO hka_usage(uid,wk,n) VALUES(?,?,1) ON CONFLICT(uid,wk) DO UPDATE SET n=hka_usage.n+1', (uid, wk))
+    if mid:
+        q('INSERT INTO hka_usage_ids(k,ts) VALUES(?,?) ON CONFLICT(k) DO NOTHING', (k, _now()))
+    if secrets.randbelow(100) == 0:
+        q('DELETE FROM hka_usage_ids WHERE ts<?', (_now() - 14 * 86400,))
+    db().commit()
+    return None
+
+
+def _ai_gate(u, host, method):
+    """Batas tier untuk relay AI. Free: ChatGPT, Claude, Gemini, DeepSeek, Qwen + kuota mingguan. Selain itu Pro. None = lolos."""
+    if method != 'POST':
+        return None
+    if _is_pro(u['id']):
+        return _ai_spend(u['id'])
+    h = (host or '').lower()
+    if h in _FREE_AI or ('dashscope' in h and h.endswith('aliyuncs.com')):
+        return _ai_spend(u['id'])
+    return jsonify(error='Provider ini khusus tier Pro (Rp%s/bulan).' % format(PRO_PRICE, ',').replace(',', '.'), need='pro'), 402
+
+
+def _pro_or(u):
+    if not u:
+        return err('Belum masuk', 401)
+    if not _is_pro(u['id']):
+        return jsonify(error='Fitur ini khusus tier Pro.', need='pro'), 402
+    return None
+
+
+@bp.before_request
+def _pro_paths():
+    p = request.path
+    if request.method == 'OPTIONS' or '/api/copilot/' not in p or p.endswith('/status'):
+        return None
+    u = _user()
+    if u and not _is_pro(u['id']):
+        return jsonify(error='GitHub Copilot khusus tier Pro.', need='pro'), 402
+    return None
+
+
+@bp.get('/api/tier')
+def tier_get():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    return jsonify(_tier_view(u['id']))
+
+
+# ---- pembayaran Midtrans Snap ----
+def _mt_base(api=False):
+    if api:
+        return 'https://api.midtrans.com' if MT_PROD else 'https://api.sandbox.midtrans.com'
+    return 'https://app.midtrans.com' if MT_PROD else 'https://app.sandbox.midtrans.com'
+
+
+def _mt(method, url, payload=None):
+    tok = base64.b64encode((MT_KEY + ':').encode()).decode()
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={'Authorization': 'Basic ' + tok, 'Accept': 'application/json', 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.loads(r.read().decode() or '{}')
+    except urllib.error.HTTPError as e:
+        try:
+            m = json.loads(e.read().decode()).get('error_messages') or []
+        except Exception:
+            m = []
+        raise RuntimeError('Midtrans %s %s' % (e.code, '; '.join(map(str, m))[:150]))
+
+
+@bp.post('/api/pay/create')
+def pay_create():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    if not MT_KEY:
+        return err('Pembayaran belum diaktifkan di server (isi MIDTRANS_SERVER_KEY).', 503)
+    if _rl('pay:%d' % u['id'], 8, 3600):
+        return err('Terlalu sering membuat tagihan. Coba lagi nanti.', 429)
+    oid = 'HKA-%d-%d-%s' % (u['id'], _now(), secrets.token_hex(3))
+    body = {'transaction_details': {'order_id': oid, 'gross_amount': PRO_PRICE},
+            'item_details': [{'id': 'hka-pro', 'price': PRO_PRICE, 'quantity': 1, 'name': ('HKA Fragment Pro %d hari' % PRO_DAYS)[:50]}],
+            'customer_details': {'first_name': (u['name'] or u['username'] or 'Pengguna')[:40], 'email': u['email'] or ''},
+            'expiry': {'unit': 'hours', 'duration': 24}}
+    if MT_PAYS:
+        body['enabled_payments'] = MT_PAYS
+    if PUBLIC_URL:
+        body['callbacks'] = {'finish': PUBLIC_URL}
+    try:
+        r = _mt('POST', _mt_base() + '/snap/v1/transactions', body)
+    except Exception as ex:
+        return err('Gagal membuat tagihan: ' + str(ex)[:150], 502)
+    url = r.get('redirect_url')
+    if not url:
+        return err('Midtrans tidak mengembalikan tautan bayar.', 502)
+    q('INSERT INTO hka_orders(oid,uid,amount,status,created,paid,method) VALUES(?,?,?,?,?,0,?)', (oid, u['id'], PRO_PRICE, 'pending', _now(), ''))
+    db().commit()
+    return jsonify(url=url, order=oid, amount=PRO_PRICE)
+
+
+def _pay_apply(oid):
+    """Cek status ke Midtrans (sumber tepercaya) lalu aktifkan Pro bila lunas. Idempoten."""
+    o = q('SELECT uid,amount,status FROM hka_orders WHERE oid=?', (oid,)).fetchone()
+    if not o or o['status'] == 'paid':
+        return
+    try:
+        st = _mt('GET', _mt_base(True) + '/v2/' + urllib.parse.quote(oid, safe='') + '/status')
+    except Exception:
+        return
+    ts, fs = st.get('transaction_status'), st.get('fraud_status')
+    paid = ts == 'settlement' or (ts == 'capture' and fs == 'accept')
+    try:
+        amt_ok = int(float(st.get('gross_amount') or 0)) == int(o['amount'])
+    except Exception:
+        amt_ok = False
+    with _PAYLOCK:
+        cur = q('SELECT status FROM hka_orders WHERE oid=?', (oid,)).fetchone()
+        if not cur:
+            return
+        if paid and amt_ok and cur['status'] != 'paid':
+            until = max(_now(), _pro_until(o['uid'])) + PRO_DAYS * 86400
+            q('UPDATE hka_users SET pro_until=? WHERE id=?', (until, o['uid']))
+            q('UPDATE hka_orders SET status=?, paid=?, method=? WHERE oid=?', ('paid', _now(), str(st.get('payment_type') or '')[:30], oid))
+            db().commit()
+        elif not paid and ts in ('deny', 'cancel', 'expire', 'failure') and cur['status'] == 'pending':
+            q('UPDATE hka_orders SET status=? WHERE oid=?', (ts, oid))
+            db().commit()
+
+
+@bp.post('/api/pay/notify')
+def pay_notify():
+    """Webhook Midtrans. Isi Payment Notification URL di dashboard: https://<domain>/hka/api/pay/notify"""
+    d = request.get_json(silent=True) or {}
+    oid, sc, ga, sig = (str(d.get(k, '')) for k in ('order_id', 'status_code', 'gross_amount', 'signature_key'))
+    if not MT_KEY or not oid:
+        return err('Tidak valid', 400)
+    exp = hashlib.sha512((oid + sc + ga + MT_KEY).encode()).hexdigest()
+    if not hmac.compare_digest(sig, exp):
+        return err('Tanda tangan salah', 403)
+    _pay_apply(oid)
+    return jsonify(ok=True)
+
+
+@bp.get('/api/pay/check')
+def pay_check():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    oid = request.args.get('order', '')
+    o = q('SELECT status FROM hka_orders WHERE oid=? AND uid=?', (oid, u['id'])).fetchone()
+    if o and o['status'] == 'pending' and MT_KEY and not _rl('pc:%d' % u['id'], 60, 600):
+        _pay_apply(oid)
+    return jsonify(_tier_view(u['id']))
+
+
+# ---- riwayat versi berkas (Pro) ----
+def _snap(uid, path, new, now, force=False):
+    """Simpan isi lama berkas sebelum ditimpa. Jeda VER_GAP agar simpan realtime tidak membanjiri riwayat."""
+    r = q('SELECT content FROM hka_files WHERE uid=? AND path=?', (uid, path)).fetchone()
+    if not r or r['content'] == new:
+        return
+    if not force:
+        last = q('SELECT MAX(ts) AS t FROM hka_versions WHERE uid=? AND path=?', (uid, path)).fetchone()
+        if last and last['t'] and now - int(last['t']) < VER_GAP:
+            return
+    tot = int(q('SELECT COALESCE(SUM(LENGTH(content)),0) AS t FROM hka_versions WHERE uid=?', (uid,)).fetchone()['t'])
+    if tot + len(r['content'] or '') > VER_TOTAL:
+        return
+    q('INSERT INTO hka_versions(uid,path,ts,content) VALUES(?,?,?,?) ON CONFLICT(uid,path,ts) DO NOTHING', (uid, path, now, r['content']))
+    for x in q('SELECT ts FROM hka_versions WHERE uid=? AND path=? ORDER BY ts DESC', (uid, path)).fetchall()[VER_MAX:]:
+        q('DELETE FROM hka_versions WHERE uid=? AND path=? AND ts=?', (uid, path, x['ts']))
+
+
+@bp.get('/api/versions')
+def ver_list():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    p = request.args.get('path', '')
+    if not _path_ok(p):
+        return err('Nama berkas tidak valid')
+    rows = q('SELECT ts,LENGTH(content) AS n FROM hka_versions WHERE uid=? AND path=? ORDER BY ts DESC', (u['id'], p)).fetchall()
+    return jsonify(versions=[{'ts': int(r['ts']), 'size': int(r['n'] or 0)} for r in rows])
+
+
+@bp.post('/api/versions/restore')
+def ver_restore():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    d = request.get_json(silent=True) or {}
+    p = d.get('path', '')
+    try:
+        ts = int(d.get('ts'))
+    except Exception:
+        return err('Versi tidak valid')
+    if not _path_ok(p):
+        return err('Nama berkas tidak valid')
+    r = q('SELECT content FROM hka_versions WHERE uid=? AND path=? AND ts=?', (u['id'], p, ts)).fetchone()
+    if not r:
+        return err('Versi tidak ditemukan', 404)
+    now = _now()
+    _snap(u['id'], p, r['content'], now, True)   # keadaan sekarang disimpan dulu
+    q('INSERT INTO hka_files(uid,path,content,updated) VALUES(?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET content=excluded.content,updated=excluded.updated', (u['id'], p, r['content'], now))
+    db().commit()
+    return jsonify(ok=True, content=r['content'])
+
+
+# ---- backup proyek (Pro): berkas teks + folder, zip di disk HKA_DATA/backups/<uid>/ ----
+def _bdir(uid):
+    d = os.path.join(DATA, 'backups', str(int(uid)))
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _bid_ok(s):
+    return isinstance(s, str) and bool(re.fullmatch(r'\d{9,11}_\d{1,7}', s))
+
+
+@bp.get('/api/backups')
+def bk_list():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    dr, out = _bdir(u['id']), []
+    for f in sorted(os.listdir(dr), reverse=True):
+        m = re.fullmatch(r'(\d{9,11})_(\d{1,7})\.zip', f)
+        if m:
+            out.append({'id': f[:-4], 'ts': int(m.group(1)), 'files': int(m.group(2)), 'size': os.path.getsize(os.path.join(dr, f))})
+    return jsonify(backups=out, keep=BACKUP_KEEP)
+
+
+@bp.post('/api/backup')
+def bk_make():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    uid = u['id']
+    if _rl('bk:%d' % uid, 6, 3600):
+        return err('Terlalu sering membuat backup. Coba lagi nanti.', 429)
+    tot = int(q('SELECT COALESCE(SUM(LENGTH(content)),0) AS t FROM hka_files WHERE uid=?', (uid,)).fetchone()['t'])
+    if tot > BACKUP_MAX:
+        return err('Proyek terlalu besar untuk backup (maks %d MB teks).' % (BACKUP_MAX // 1_000_000), 413)
+    rows = q('SELECT path,content FROM hka_files WHERE uid=?', (uid,)).fetchall()
+    dirs = [r['path'] for r in q('SELECT path FROM hka_dirs WHERE uid=?', (uid,)).fetchall()]
+    ts, n, dr = _now(), len(rows), _bdir(uid)
+    fp = os.path.join(dr, '%d_%d.zip' % (ts, n))
+    with zipfile.ZipFile(fp + '.tmp', 'w', zipfile.ZIP_DEFLATED) as z:
+        for r in rows:
+            z.writestr('files' + r['path'], r['content'] or '')
+        z.writestr('MANIFEST.json', json.dumps({'ts': ts, 'files': n, 'dirs': dirs}))
+    os.replace(fp + '.tmp', fp)
+    for f in sorted(x for x in os.listdir(dr) if x.endswith('.zip'))[:-BACKUP_KEEP]:
+        os.remove(os.path.join(dr, f))
+    return jsonify(ok=True, id='%d_%d' % (ts, n), files=n)
+
+
+@bp.post('/api/backup/restore')
+def bk_restore():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    uid = u['id']
+    bid = (request.get_json(silent=True) or {}).get('id', '')
+    fp = os.path.join(_bdir(uid), str(bid) + '.zip')
+    if not _bid_ok(bid) or not os.path.isfile(fp):
+        return err('Backup tidak ditemukan', 404)
+    now, n = _now(), 0
+    with zipfile.ZipFile(fp) as z:
+        items = [(i.filename[5:], i) for i in z.infolist() if i.filename.startswith('files/') and not i.is_dir()]
+        if sum(i.file_size for _, i in items) > _quota(uid):
+            return err('Isi backup melebihi kuota penyimpanan.', 413)
+        for p, i in items:
+            if not _path_ok(p) or i.file_size > MAX_FILE:
+                continue
+            t = z.read(i).decode('utf-8', 'replace')
+            _snap(uid, p, t, now)
+            q('INSERT INTO hka_files(uid,path,content,updated) VALUES(?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET content=excluded.content,updated=excluded.updated', (uid, p, t, now))
+            n += 1
+        try:
+            for dpath in json.loads(z.read('MANIFEST.json')).get('dirs', []):
+                if _path_ok(dpath):
+                    q('INSERT INTO hka_dirs(uid,path) VALUES(?,?) ON CONFLICT(uid,path) DO NOTHING', (uid, dpath))
+        except Exception:
+            pass
+    db().commit()
+    return jsonify(ok=True, files=n)
+
+
+@bp.get('/api/backup/download')
+def bk_download():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    bid = request.args.get('id', '')
+    fp = os.path.join(_bdir(u['id']), str(bid) + '.zip')
+    if not _bid_ok(bid) or not os.path.isfile(fp):
+        return err('Backup tidak ditemukan', 404)
+    return send_file(fp, mimetype='application/zip', as_attachment=True, download_name='hka-backup-%s.zip' % bid)
+
+
+@bp.delete('/api/backup')
+def bk_delete():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    bid = request.args.get('id', '')
+    fp = os.path.join(_bdir(u['id']), str(bid) + '.zip')
+    if _bid_ok(bid) and os.path.isfile(fp):
+        os.remove(fp)
+    return jsonify(ok=True)
+
+
+# ===== antrean prioritas AI (Pro didahulukan), batas parameter tier Free =====
+import heapq
+
+
+class _PrioQ:
+    """Slot relay AI global. Pro (prio 0) dilayani sebelum Free (prio 1); dalam satu kelas urut kedatangan."""
+
+    def __init__(self, n):
+        self.n, self.used, self.w, self.seq = n, 0, [], 0
+        self.c = threading.Condition()
+
+    def acquire(self, prio, timeout=90):
+        with self.c:
+            self.seq += 1
+            me = (prio, self.seq)
+            heapq.heappush(self.w, me)
+            end = time.time() + timeout
+            while not (self.used < self.n and self.w[0] == me):
+                left = end - time.time()
+                if left <= 0:
+                    self.w.remove(me)
+                    heapq.heapify(self.w)
+                    self.c.notify_all()
+                    return False
+                self.c.wait(left)
+            heapq.heappop(self.w)
+            self.used += 1
+            self.c.notify_all()
+            return True
+
+    def release(self):
+        with self.c:
+            self.used = max(0, self.used - 1)
+            self.c.notify_all()
+
+
+_PQ = _PrioQ(int(os.environ.get('HKA_AI_SLOTS', 24)))
+_ADV_KEYS = ('temperature', 'top_p', 'top_k', 'reasoning_effort', 'reasoning', 'thinking', 'frequency_penalty',
+             'presence_penalty', 'seed', 'stop', 'stop_sequences', 'enable_thinking', 'thinking_budget', 'n')
+
+
+def _tier_body(uid, data):
+    """Free: buang parameter lanjutan dan batasi max token. Pro: apa adanya."""
+    if not data or _is_pro(uid):
+        return data
+    try:
+        b = json.loads(data)
+    except Exception:
+        return data
+    if not isinstance(b, dict):
+        return data
+    for k in _ADV_KEYS:
+        b.pop(k, None)
+    for k in ('max_tokens', 'max_completion_tokens'):
+        if isinstance(b.get(k), (int, float)) and b[k] > FREE_MAXTOK:
+            b[k] = FREE_MAXTOK
+    return json.dumps(b).encode()
+
+
+def _once(fn):
+    box = [False]
+
+    def f():
+        if not box[0]:
+            box[0] = True
+            fn()
+    return f
+
+
+# ---- banner akun (Pro): gambar/GIF/video, posisi bisa diatur ----
+_BN_OK = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'video/webm': 'webm', 'video/mp4': 'mp4'}
+
+
+def _bn_magic(m, b):
+    if m == 'image/jpeg':
+        return b[:2] == b'\xff\xd8'
+    if m == 'image/png':
+        return b[:4] == b'\x89PNG'
+    if m == 'image/gif':
+        return b[:4] == b'GIF8'
+    if m == 'image/webp':
+        return b[:4] == b'RIFF' and b[8:12] == b'WEBP'
+    if m == 'video/webm':
+        return b[:4] == b'\x1aE\xdf\xa3'
+    return b[4:8] == b'ftyp'
+
+
+def _bn_meta(uid):
+    try:
+        r = q('SELECT banner FROM hka_users WHERE id=?', (uid,)).fetchone()
+        m = json.loads((r['banner'] if r else '') or '{}')
+        return m if isinstance(m, dict) else {}
+    except Exception:
+        return {}
+
+
+def _bn_path(uid):
+    d = os.path.join(DATA, 'banners')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, '%d.bin' % int(uid))
+
+
+def _bn_save(uid, m):
+    q('UPDATE hka_users SET banner=? WHERE id=?', (json.dumps(m), uid))
+    db().commit()
+
+
+@bp.put('/api/banner')
+def bn_put():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    mime = (request.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+    if mime not in _BN_OK:
+        return err('Format banner tidak didukung (JPG, PNG, WebP, GIF, WebM, MP4).')
+    data = request.get_data(cache=False)
+    if not data or len(data) > BANNER_MAX:
+        return err('Banner terlalu besar (maks %d MB setelah dikompres).' % (BANNER_MAX // 1_000_000), 413)
+    if not _bn_magic(mime, data):
+        return err('Isi berkas tidak sesuai formatnya.')
+    old = _bn_meta(u['id'])
+    with open(_bn_path(u['id']), 'wb') as f:
+        f.write(data)
+    m = {'m': mime, 'x': old.get('x', 50), 'y': old.get('y', 50), 's': old.get('s', 100), 'ts': _now(), 'size': len(data)}
+    _bn_save(u['id'], m)
+    return jsonify(banner=m)
+
+
+@bp.get('/api/banner')
+def bn_get():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    m, fp = _bn_meta(u['id']), _bn_path(u['id'])
+    if not m.get('m') or not os.path.isfile(fp):
+        return err('Belum ada banner', 404)
+    r = send_file(fp, mimetype=m['m'], conditional=True, max_age=0)
+    r.headers['Cache-Control'] = 'private, max-age=0, must-revalidate'
+    return r
+
+
+@bp.post('/api/banner/pos')
+def bn_pos():
+    u = _user()
+    e = _pro_or(u)
+    if e:
+        return e
+    m = _bn_meta(u['id'])
+    if not m.get('m'):
+        return err('Belum ada banner', 404)
+    d = request.get_json(silent=True) or {}
+    try:
+        m['x'] = max(0, min(100, int(d.get('x', m.get('x', 50)))))
+        m['y'] = max(0, min(100, int(d.get('y', m.get('y', 50)))))
+        m['s'] = max(100, min(300, int(d.get('s', m.get('s', 100)))))
+    except Exception:
+        return err('Nilai tidak valid')
+    _bn_save(u['id'], m)
+    return jsonify(banner=m)
+
+
+@bp.delete('/api/banner')
+def bn_del():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    try:
+        os.remove(_bn_path(u['id']))
+    except OSError:
+        pass
+    _bn_save(u['id'], {})
+    return jsonify(ok=True)
+
+
+# ---- batas ekspor proyek (Free: EXPORT_FREE per bulan, Pro: tanpa batas) ----
+def _mo():
+    t = time.gmtime(time.time() + 25200)
+    return 1_000_000 + t.tm_year * 12 + t.tm_mon
+
+
+@bp.post('/api/export/use')
+def export_use():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    if _is_pro(u['id']):
+        return jsonify(ok=True, left=-1)
+    mo = _mo()
+    r = q('SELECT n FROM hka_usage WHERE uid=? AND wk=?', (u['id'], mo)).fetchone()
+    n = int(r['n']) if r else 0
+    if n >= EXPORT_FREE:
+        return jsonify(error='Batas ekspor Free %d kali per bulan sudah habis. Pro: ekspor tanpa batas.' % EXPORT_FREE, need='export'), 402
+    q('INSERT INTO hka_usage(uid,wk,n) VALUES(?,?,1) ON CONFLICT(uid,wk) DO UPDATE SET n=hka_usage.n+1', (u['id'], mo))
+    db().commit()
+    return jsonify(ok=True, left=EXPORT_FREE - n - 1)
+
+
+# ---- dukungan: laporan Pro ditangani lebih dulu ----
+def _is_admin(u):
+    return bool(ADMINS) and ((u['email'] or '').lower() in ADMINS or (u['username'] or '').lower() in ADMINS)
+
+
+@bp.post('/api/support')
+def sup_send():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    msg = str((request.get_json(silent=True) or {}).get('msg', '')).strip()[:2000]
+    if len(msg) < 10:
+        return err('Tulis laporan minimal 10 huruf.')
+    if _rl('sup:%d' % u['id'], 5, 3600):
+        return err('Terlalu sering mengirim laporan. Coba lagi nanti.', 429)
+    rid = secrets.token_urlsafe(8)
+    q('INSERT INTO hka_reports(rid,uid,prio,msg,ts,status) VALUES(?,?,?,?,?,?)', (rid, u['id'], 1 if _is_pro(u['id']) else 0, msg, _now(), 'open'))
+    db().commit()
+    return jsonify(ok=True, id=rid, priority=_is_pro(u['id']))
+
+
+@bp.get('/api/support')
+def sup_mine():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    rows = q('SELECT rid,prio,msg,ts,status FROM hka_reports WHERE uid=? ORDER BY ts DESC LIMIT 20', (u['id'],)).fetchall()
+    return jsonify(reports=[{'id': r['rid'], 'prio': int(r['prio']), 'msg': r['msg'], 'ts': int(r['ts']), 'status': r['status']} for r in rows])
+
+
+@bp.get('/api/support/all')
+def sup_all():
+    u = _user()
+    if not u or not _is_admin(u):
+        return err('Hanya admin.', 403)
+    rows = q('SELECT r.rid,r.prio,r.msg,r.ts,r.status,u.email FROM hka_reports r LEFT JOIN hka_users u ON u.id=r.uid WHERE r.status=? ORDER BY r.prio DESC, r.ts ASC LIMIT 100', ('open',)).fetchall()
+    return jsonify(reports=[{'id': r['rid'], 'prio': int(r['prio']), 'msg': r['msg'], 'ts': int(r['ts']), 'email': r['email']} for r in rows])
+
+
+@bp.post('/api/support/close')
+def sup_close():
+    u = _user()
+    if not u or not _is_admin(u):
+        return err('Hanya admin.', 403)
+    q('UPDATE hka_reports SET status=? WHERE rid=?', ('closed', str((request.get_json(silent=True) or {}).get('id', ''))))
+    db().commit()
+    return jsonify(ok=True)
 
 
 @bp.put('/api/blob')
@@ -1305,7 +2115,7 @@ def blob_put():
     if not _path_ok(p) or off < 0 or total < 0 or off > total:
         return err('Nama berkas atau parameter tidak valid')
     row = q('SELECT fid,size FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
-    if off == 0 and _used(u['id']) - (int(row['size']) if row else 0) + total > QUOTA:
+    if off == 0 and _used(u['id']) - (int(row['size']) if row else 0) + total > _quota(u['id']):
         return err('Penyimpanan penuh', 413)
     fid = row['fid'] if row else secrets.token_hex(12)
     fp = _bp(u['id'], fid)
@@ -1330,10 +2140,14 @@ def blob_put():
 
 @bp.get('/api/blob')
 def blob_get():
-    u = _user()
-    if not u:
-        return err('Belum masuk', 401)
     p = request.args.get('path', '')
+    uid = _tk_uid(request.args.get('k', ''), p) if request.args.get('k') else None
+    if not uid:
+        u = _user()
+        if not u:
+            return err('Belum masuk', 401)
+        uid = u['id']
+    u = {'id': uid}
     r = q('SELECT fid,mime FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
     fp = _bp(u['id'], r['fid']) if r else ''
     if not r or not os.path.exists(fp):
@@ -2132,6 +2946,12 @@ def otp_send():
         return err('Jenis kode tidak valid')
     if not EMAIL_RE.match(email):
         return err('Email tidak valid')
+    un = str(d.get('username') or '').strip().lower()
+    if pur == 'auth' and un:
+        if not re.fullmatch(r'[a-z0-9_.]{3,20}', un):
+            return err('Username 3-20 karakter: huruf kecil, angka, titik, garis bawah')
+        if q('SELECT 1 FROM hka_users WHERE username=? AND lower(email)<>?', (un, email)).fetchone():
+            return err('Username sudah dipakai', 409)
     if pur != 'auth' and not q('SELECT 1 FROM hka_users WHERE lower(email)=? LIMIT 1', (email,)).fetchone():
         return jsonify(ok=True, wait=45, len=OTP_LEN)  # jawaban sama, supaya email terdaftar tidak bisa ditebak
     return _otp_go(email, pur, 0, _mlang(d))
