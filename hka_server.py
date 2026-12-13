@@ -1503,6 +1503,12 @@ def _wk_reset(wk):
     return ((wk + 1) * 7 - 3) * 86400 - 25200
 
 
+def _plans():
+    return {'price': PRO_PRICE, 'days': PRO_DAYS,
+            'free': {'ai': FREE_WEEKLY, 'quota': QUOTA_FREE, 'exp': EXPORT_FREE},
+            'pro': {'ai': PRO_WEEKLY, 'quota': QUOTA_PRO}}
+
+
 def _tpub(uid):
     pro = _is_pro(uid)
     m = _bn_meta(uid)
@@ -1516,7 +1522,7 @@ def _tier_view(uid):
     pro = d['tier'] == 'pro'
     mo = q('SELECT n FROM hka_usage WHERE uid=? AND wk=?', (uid, _mo())).fetchone()
     u = q('SELECT email,username FROM hka_users WHERE id=?', (uid,)).fetchone()
-    d.update(pro=pro, now=_now(), price=PRO_PRICE, days=PRO_DAYS, quota=_quota(uid), used=_used(uid), admin=bool(u and _is_admin(u)),
+    d.update(pro=pro, now=_now(), price=PRO_PRICE, days=PRO_DAYS, plans=_plans(), quota=_quota(uid), used=_used(uid), admin=bool(u and _is_admin(u)),
              ai={'used': int(r['n']) if r else 0, 'limit': PRO_WEEKLY if pro else FREE_WEEKLY, 'resetAt': _wk_reset(wk)},
              exp={'limit': -1 if pro else EXPORT_FREE, 'used': int(mo['n']) if mo else 0})
     return d
@@ -1566,12 +1572,17 @@ def _pro_or(u):
 @bp.before_request
 def _pro_paths():
     p = request.path
-    if request.method == 'OPTIONS' or '/api/copilot/' not in p or p.endswith('/status'):
+    if request.method == 'OPTIONS' or '/copilot/' not in p or p.endswith('/status'):
         return None
     u = _user()
     if u and not _is_pro(u['id']):
         return jsonify(error='GitHub Copilot khusus tier Pro.', need='pro'), 402
     return None
+
+
+@bp.get('/api/plans')
+def plans_get():
+    return jsonify(_plans())
 
 
 @bp.get('/api/tier')
@@ -3080,7 +3091,7 @@ def create_app():
     def _pg(**_k):
         return page()
     for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>',
-                             '/auth', '/auth/login', '/auth/signup', '/roblox/')):
+                             '/auth', '/auth/login', '/auth/signup', '/roblox/', '/tier/')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
     @app.route('/hka-lang.js')
     def _hka_lang_js():
@@ -3090,6 +3101,11 @@ def create_app():
     @app.route('/hka-roblox.js')
     def _hka_rbx_js():
         r = send_file(os.path.join(HERE, 'hka-roblox.js'), mimetype='application/javascript')
+        r.headers['Cache-Control'] = 'no-cache'
+        return r
+    @app.route('/hka-tier.js')
+    def _hka_tier_js():
+        r = send_file(os.path.join(HERE, 'hka-tier.js'), mimetype='application/javascript')
         r.headers['Cache-Control'] = 'no-cache'
         return r
     @app.route('/hka-app.js')
