@@ -1002,6 +1002,8 @@ def hka_chat():
     u = _user()
     if not u:
         return err('Login akun Hka dulu untuk memakai HKA Code.', 401)
+    if not _is_pro(u['id']):
+        return jsonify(error='HKA Code (Kilo) khusus tier Pro (Rp%s/bulan).' % format(PRO_PRICE, ',').replace(',', '.'), need='pro'), 402
     if not (AG_KEYS and AG_MODEL):
         return err('HKA Code belum diaktifkan di server (isi HKA_AGENT_KEYS di .env).', 503)
     d = request.get_json(silent=True) or {}
@@ -1514,7 +1516,7 @@ def _tier_view(uid):
     pro = d['tier'] == 'pro'
     mo = q('SELECT n FROM hka_usage WHERE uid=? AND wk=?', (uid, _mo())).fetchone()
     u = q('SELECT email,username FROM hka_users WHERE id=?', (uid,)).fetchone()
-    d.update(pro=pro, price=PRO_PRICE, days=PRO_DAYS, quota=_quota(uid), used=_used(uid), admin=bool(u and _is_admin(u)),
+    d.update(pro=pro, now=_now(), price=PRO_PRICE, days=PRO_DAYS, quota=_quota(uid), used=_used(uid), admin=bool(u and _is_admin(u)),
              ai={'used': int(r['n']) if r else 0, 'limit': PRO_WEEKLY if pro else FREE_WEEKLY, 'resetAt': _wk_reset(wk)},
              exp={'limit': -1 if pro else EXPORT_FREE, 'used': int(mo['n']) if mo else 0})
     return d
@@ -1615,8 +1617,10 @@ def pay_create():
     oid = 'HKA-%d-%d-%s' % (u['id'], _now(), secrets.token_hex(3))
     body = {'transaction_details': {'order_id': oid, 'gross_amount': PRO_PRICE},
             'item_details': [{'id': 'hka-pro', 'price': PRO_PRICE, 'quantity': 1, 'name': ('HKA Fragment Pro %d hari' % PRO_DAYS)[:50]}],
-            'customer_details': {'first_name': (u['name'] or u['username'] or 'Pengguna')[:40], 'email': u['email'] or ''},
+            'customer_details': {'first_name': (u['name'] or u['username'] or 'Pengguna')[:40]},
             'expiry': {'unit': 'hours', 'duration': 24}}
+    if u['email']:
+        body['customer_details']['email'] = u['email']
     if MT_PAYS:
         body['enabled_payments'] = MT_PAYS
     if PUBLIC_URL:
