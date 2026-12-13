@@ -1,6 +1,7 @@
 /* hka-tier.js: halaman paket di /tier/ (Pro dan Free).
    Dimuat setelah hka-app.js. proOpen() di hka-app.js menyerahkan tampilan ke window.hkTier;
-   data dan aksi bayar diambil dari window.hkTierCtx() yang dibuat di hka-app.js. */
+   data dan aksi bayar diambil dari window.hkTierCtx() yang dibuat di hka-app.js.
+   Semua kelas berawalan kt- dan gaya aplikasi direset di dalam #hkTier supaya CSS lain tidak bocor. */
 (() => {
 'use strict';
 const D = document;
@@ -17,7 +18,7 @@ const fb = n => n >= 1073741824
   ? (+(n / 1073741824).toFixed(1)).toLocaleString('id-ID') + ' GB'
   : (+(n / 1048576).toFixed(1)).toLocaleString('id-ID') + ' MB';
 
-/* ikon: kotak 20x20, garis 1.6, ujung lurus. Dibuat sendiri, bukan dari set ikon umum. */
+/* ikon: kotak 20x20, garis lurus. Warna, garis, dan ukuran diatur lewat CSS (.kt-svg). */
 const IP = {
   chat: 'M3 4h14v9H9l-4 3v-3H3z',
   models: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z',
@@ -32,10 +33,10 @@ const IP = {
   disk: 'M3 4h14v4H3zM3 12h14v4H3zM5.5 5.5H7V7H5.5zM5.5 13.5H7V15H5.5z',
   hist: 'M4 10a6 6 0 1 0 2-4.5M4 3v4h4M10 6v4l3 2',
   code: 'M7 6l-4 4 4 4M13 6l4 4-4 4M11 4l-2 12',
-  ok: 'M4 10l4 4 8-8',
-  back: 'M12 4l-6 6 6 6M6 10h11'
+  close: 'M5 5l10 10M15 5L5 15',
+  bank: 'M2 8l8-5 8 5M4 8v7M8 8v7M12 8v7M16 8v7M2 17h16'
 };
-const ic = k => '<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path d="' + IP[k] + '"/></svg>';
+const ic = k => '<svg class="kt-svg" viewBox="0 0 20 20" aria-hidden="true"><path d="' + IP[k] + '"/></svg>';
 
 function plans(c) {
   const T = (c && c.TIER) || {}, t = T.plans || pl || DEF;
@@ -59,8 +60,8 @@ function build() {
   root.id = 'hkTier';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.tabIndex = -1;
   root.setAttribute('aria-label', 'Paket HKA');
+  root.tabIndex = -1;
   D.body.appendChild(root);
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-t]');
@@ -72,12 +73,8 @@ function build() {
   });
 }
 
-function row(i, k, t, d) {
-  return '<li style="--i:' + i + '"><span class="ti">' + ic(k) + '</span><div><b>' + t + '</b>' + (d ? '<small>' + d + '</small>' : '') + '</div></li>';
-}
-function chk(i, t, d) {
-  return '<li style="--i:' + i + '"><span class="tk">' + ic('ok') + '</span><div><b>' + t + '</b>' + (d ? '<small>' + d + '</small>' : '') + '</div></li>';
-}
+const row = (i, k, t, d) =>
+  '<div class="kt-row" style="--i:' + i + '"><span class="kt-ic">' + ic(k) + '</span><span class="kt-tx"><span class="kt-rt">' + t + '</span>' + (d ? '<span class="kt-rd">' + d + '</span>' : '') + '</span></div>';
 
 function render() {
   const c = C();
@@ -91,75 +88,74 @@ function render() {
   const used = (T.ai && T.ai.used) || 0;
   const lim = user && T.ok ? ((T.ai && T.ai.limit) || (pro ? p.pro.ai : p.free.ai)) : p.free.ai;
   const meter = user && T.ok
-    ? '<div class="tm" role="img" aria-label="' + used + ' dari ' + lim + ' pesan AI terpakai"><i style="width:' + Math.min(100, Math.round(used / Math.max(1, lim) * 100)) + '%"></i></div>'
-      + '<p class="tu">' + num(used) + ' dari ' + num(lim) + ' pesan AI minggu ini. Reset Senin 00.00 WIB.</p>'
+    ? '<div class="kt-meter" role="img" aria-label="' + used + ' dari ' + lim + ' pesan AI terpakai"><span style="width:' + Math.min(100, Math.round(used / Math.max(1, lim) * 100)) + '%"></span></div>'
+      + '<div class="kt-use">' + num(used) + ' dari ' + num(lim) + ' pesan AI minggu ini. Reset Senin 00.00 WIB.</div>'
     : '';
   const cta = !user ? 'Masuk untuk membeli'
-    : pro ? 'Perpanjang ' + p.days + ' hari, ' + idr(p.price)
-    : ended ? 'Beli lagi, ' + idr(p.price)
-    : 'Bayar ' + idr(p.price) + ' untuk ' + p.days + ' hari';
+    : pro ? 'Perpanjang ' + p.days + ' hari'
+    : ended ? 'Beli lagi'
+    : 'Upgrade ke Pro';
   const PI = c.PAYIC || {};
-  const chip = (k, n) => '<i>' + (PI[k] ? '<img src="' + PI[k] + '" alt="">' : '') + n + '</i>';
-  const bank = '<i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 8l8-5 8 5M4 8v7M8 8v7M12 8v7M16 8v7M2 17h16"/></svg>Bank</i>';
+  const chip = (k, n) => '<span class="kt-chip">' + (PI[k] ? '<img class="kt-pi" src="' + PI[k] + '" alt="">' : '') + n + '</span>';
+  const bank = '<span class="kt-chip"><svg class="kt-svg kt-sm" viewBox="0 0 20 20" aria-hidden="true"><path d="' + IP.bank + '"/></svg>Bank</span>';
 
   let n = 0;
-  const g1 = [
+  const pr = [
     row(n++, 'chat', num(p.pro.ai) + ' pesan AI per minggu', 'Free: ' + num(p.free.ai) + ' pesan'),
     row(n++, 'models', 'HKA Code (Kilo), GitHub Copilot, Kilo Code, dan AI kustom'),
-    row(n++, 'agent', 'Mode Agent', 'Agent bekerja langsung di berkas proyek. Free memakai mode chat'),
+    row(n++, 'agent', 'Mode Agent', 'Agent bekerja langsung di berkas proyek'),
     row(n++, 'queue', 'Antrean prioritas', 'Permintaan AI didahulukan saat server ramai'),
     row(n++, 'sliders', 'Pengaturan AI lanjutan', 'Temperature, effort, maks token'),
-    row(n++, 'perm', 'Izin agent', 'Bebas, Tanya, atau Blokir')
-  ].join('');
-  const g2 = [
+    row(n++, 'perm', 'Izin agent: Bebas, Tanya, Blokir'),
     row(n++, 'banner', 'Banner akun', 'Gambar, GIF, atau video dengan posisi bisa diatur'),
     row(n++, 'folders', 'Banyak proyek', 'Kelola beberapa proyek sekaligus'),
     row(n++, 'exp', 'Export proyek tanpa batas', 'Free: ' + p.free.exp + ' kali per bulan'),
-    row(n++, 'help', 'Bantuan prioritas', 'Laporanmu ditangani lebih dulu')
-  ].join('');
-  const g3 = [
     row(n++, 'disk', 'Penyimpanan ' + fb(p.pro.quota), 'Free: ' + fb(p.free.quota)),
     row(n++, 'hist', 'Backup dan riwayat versi', '5 backup terakhir dan versi tiap berkas'),
-    row(n++, 'code', 'Alat developer AI', 'Code review, debugging, refactoring, analisis keamanan')
+    row(n++, 'code', 'Code review, debugging, refactoring, dan analisis keamanan AI'),
+    row(n++, 'help', 'Bantuan prioritas', 'Laporanmu ditangani lebih dulu')
   ].join('');
-
+  let m = 0;
   const fr = [
-    chk(0, num(p.free.ai) + ' pesan AI per minggu', 'Reset Senin 00.00 WIB'),
-    chk(1, 'OpenAI, Claude, Gemini, DeepSeek, Qwen'),
-    chk(2, 'Mode asisten (chat)'),
-    chk(3, 'Penyimpanan ' + fb(p.free.quota)),
-    chk(4, 'Export proyek ' + p.free.exp + ' kali per bulan'),
-    chk(5, 'Bantuan dengan antrean biasa')
+    row(m++, 'chat', num(p.free.ai) + ' pesan AI per minggu', 'Reset Senin 00.00 WIB'),
+    row(m++, 'models', 'OpenAI, Claude, Gemini, DeepSeek, Qwen'),
+    row(m++, 'agent', 'Mode asisten (chat)'),
+    row(m++, 'disk', 'Penyimpanan ' + fb(p.free.quota)),
+    row(m++, 'exp', 'Export proyek ' + p.free.exp + ' kali per bulan'),
+    row(m++, 'help', 'Bantuan dengan antrean biasa')
   ].join('');
 
   root.innerHTML =
-    '<div class="tw">'
-    + '<header class="th"><button class="tx" data-t="back" aria-label="Kembali">' + ic('back') + '</button><h1>Paket</h1></header>'
-    + (st.why ? '<p class="tn" role="status">' + esc(st.why) + '</p>' : '')
-    + '<div class="tc">'
-    + '<article class="tp pro">'
-    +   '<div class="tt"><h2>Pro</h2>' + (pro ? '<span class="ts">Aktif sampai ' + (T.until ? c.tDate(T.until) : 'selamanya') + '</span>' : ended ? '<span class="ts off">Habis ' + c.tDate(T.until) + '</span>' : '') + '</div>'
-    +   '<p class="td">Semua AI, alat developer, banner, banyak proyek, dan penyimpanan ' + fb(p.pro.quota) + '.</p>'
-    +   '<div class="tq"><b id="hkTierP" data-v="' + p.price + '">' + idr(p.price) + '</b><span>/ ' + p.days + ' hari</span></div>'
-    +   '<button class="tb main" id="hkPay" data-t="' + (user ? 'pay' : 'login') + '">' + cta + '</button>'
-    +   '<p class="te" id="hkErr" role="alert" hidden></p>'
-    +   (st.opt && st.opt.no ? '<button class="tl" data-t="no">' + esc(st.opt.no) + '</button>' : '')
+    '<div class="kt-wrap">'
+    + '<div class="kt-top"><div class="kt-h1" role="heading" aria-level="1">Pilih paket HKA</div>'
+    +   '<button class="kt-x" data-t="back" aria-label="Tutup">' + ic('close') + '</button></div>'
+    + (st.why ? '<div class="kt-note" role="status">' + esc(st.why) + '</div>' : '')
+    + '<div class="kt-cards">'
+    + '<div class="kt-card kt-pro" style="--c:0">'
+    +   '<div class="kt-name"><span class="kt-nm">Pro</span>'
+    +     (pro ? '<span class="kt-st">Aktif sampai ' + (T.until ? c.tDate(T.until) : 'selamanya') + '</span>' : ended ? '<span class="kt-st kt-off">Habis ' + c.tDate(T.until) + '</span>' : '')
+    +   '</div>'
+    +   '<div class="kt-sub">Semua AI dan alat developer</div>'
+    +   '<div class="kt-desc">Buka semua model, Mode Agent, banner, banyak proyek, dan penyimpanan ' + fb(p.pro.quota) + '.</div>'
+    +   '<button class="kt-btn kt-main" id="hkPay" data-t="' + (user ? 'pay' : 'login') + '">' + cta + '</button>'
+    +   '<div class="kt-err" id="hkErr" role="alert" hidden></div>'
+    +   (st.opt && st.opt.no ? '<button class="kt-link" data-t="no">' + esc(st.opt.no) + '</button>' : '')
+    +   '<div class="kt-price"><span class="kt-big" id="hkTierP">' + idr(p.price) + '</span><span class="kt-per">/ ' + p.days + ' hari</span></div>'
     +   (pro ? meter : '')
-    +   '<div class="tg"><h3>AI</h3><ul class="tr">' + g1 + '</ul></div>'
-    +   '<div class="tg"><h3>Akun dan proyek</h3><ul class="tr">' + g2 + '</ul></div>'
-    +   '<div class="tg"><h3>Cloud dan alat developer</h3><ul class="tr">' + g3 + '</ul></div>'
-    +   '<p class="tz">Segera: sesi terminal tambahan, background tasks, sinkronisasi tambahan.</p>'
-    +   '<div class="ty"><span>Metode pembayaran</span><div>' + chip('qris', 'QRIS') + chip('gopay', 'GoPay') + chip('dana', 'DANA') + bank + '</div></div>'
-    +   '<p class="tf">Dibayar lewat Midtrans. Perpanjang kapan saja, sisa masa aktif ditambah ' + p.days + ' hari.</p>'
-    + '</article>'
-    + '<article class="tp free">'
-    +   '<div class="tt"><h2>Free</h2>' + (!pro ? '<span class="ts">Paket kamu</span>' : '') + '</div>'
-    +   '<p class="td">Aktif otomatis untuk semua akun. Saat Pro habis, akun kembali ke paket ini.</p>'
-    +   '<div class="tq"><b>Rp0</b><span>/ bulan</span></div>'
-    +   '<button class="tb ghost" disabled>' + (pro ? 'Aktif lagi saat Pro habis' : 'Paket Anda saat ini') + '</button>'
+    +   '<div class="kt-list">' + pr + '</div>'
+    +   '<div class="kt-soon">Segera: sesi terminal tambahan, background tasks, sinkronisasi tambahan.</div>'
+    +   '<div class="kt-pay"><span class="kt-pl">Metode pembayaran</span><span class="kt-chips">' + chip('qris', 'QRIS') + chip('gopay', 'GoPay') + chip('dana', 'DANA') + bank + '</span></div>'
+    +   '<div class="kt-fine">Dibayar lewat Midtrans. Perpanjang kapan saja, sisa masa aktif ditambah ' + p.days + ' hari. Tanpa langganan otomatis.</div>'
+    + '</div>'
+    + '<div class="kt-card kt-free" style="--c:1">'
+    +   '<div class="kt-name"><span class="kt-nm">Free</span>' + (!pro ? '<span class="kt-st">Paket kamu</span>' : '') + '</div>'
+    +   '<div class="kt-sub">Coba HKA</div>'
+    +   '<div class="kt-desc">Aktif otomatis untuk semua akun. Saat Pro habis, akun kembali ke paket ini.</div>'
+    +   '<button class="kt-btn kt-ghost" disabled>' + (pro ? 'Aktif lagi saat Pro habis' : 'Paket Anda saat ini') + '</button>'
+    +   '<div class="kt-price"><span class="kt-big">Rp0</span><span class="kt-per">/ bulan</span></div>'
     +   (!pro ? meter : '')
-    +   '<ul class="tr tfr">' + fr + '</ul>'
-    + '</article>'
+    +   '<div class="kt-list">' + fr + '</div>'
+    + '</div>'
     + '</div></div>';
 
   if (first && shown) countUp(p.price);
@@ -188,13 +184,13 @@ function open(o, quiet) {
   D.documentElement.style.overflow = 'hidden';
   root.scrollTop = 0;
   requestAnimationFrame(() => {
-    root.classList.add('on');
+    root.classList.add('kt-on');
     root.focus({preventScroll: true});
   });
 }
 function hide() {
   if (!root) return;
-  root.classList.remove('on');
+  root.classList.remove('kt-on');
   D.documentElement.style.overflow = '';
   shown = false;
   if (lastFocus && lastFocus.focus) try { lastFocus.focus({preventScroll: true}); } catch (e) {}
@@ -225,60 +221,70 @@ if (isT()) {
 }
 
 const CSS = `
-#hkTier{--bg:#f6f6f7;--cd:#fff;--ln:rgba(22,23,26,.14);--tx:#16171a;--mu:#5e626a;--ac:#e11d48;--wk:#ececef;
-position:fixed;inset:0;z-index:9999;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--tx);font-family:inherit;
+#hkTier{--bg:#f6f6f7;--cd:#ffffff;--pc:#fff1f4;--ln:rgba(22,23,26,.14);--tx:#16171a;--mu:#5e626a;--ac:#e11d48;--wk:#e6e6ea;
+position:fixed;inset:0;z-index:9999;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);color:var(--tx);
+font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:16px;line-height:1.4;text-align:left;
 visibility:hidden;opacity:0;transform:translateY(24px);transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s .3s}
-[data-theme=dark] #hkTier{--bg:#0b0b0e;--cd:#131318;--ln:rgba(255,255,255,.12);--tx:#f1f1f4;--mu:#9a9aa6;--wk:#23232a}
+[data-theme=dark] #hkTier{--bg:#0b0b0e;--cd:#131318;--pc:#1a1418;--ln:rgba(255,255,255,.12);--tx:#f1f1f4;--mu:#9a9aa6;--wk:#2a2a32}
 #hkTier:focus{outline:none}
-#hkTier.on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
-#hkTier .tw{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
-#hkTier .th{display:flex;align-items:center;gap:12px;margin-bottom:18px}
-#hkTier .th h1{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
-#hkTier .tx{width:40px;height:40px;display:grid;place-items:center;border:1px solid var(--ln);background:var(--cd);color:var(--tx);border-radius:10px;cursor:pointer;padding:0}
+#hkTier.kt-on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+/* reset: buang gaya aplikasi yang bocor ke elemen di dalam halaman ini */
+#hkTier div,#hkTier span,#hkTier button,#hkTier img{all:revert;box-sizing:border-box}
+#hkTier .kt-wrap{display:block;max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom))}
+#hkTier .kt-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:22px}
+#hkTier .kt-h1{display:block;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.02em;padding-top:4px}
+#hkTier .kt-x{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--tx);cursor:pointer;font:inherit}
+#hkTier .kt-x:hover{background:var(--wk)}
+#hkTier .kt-svg{display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:butt;stroke-linejoin:miter}
+#hkTier .kt-svg.kt-sm{width:16px;height:16px}
 #hkTier button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
-#hkTier .tn{margin:0 0 14px;padding:11px 13px;border:1px solid var(--ln);border-radius:10px;background:var(--cd);font-size:13.5px;line-height:1.45}
-#hkTier .tc{display:grid;gap:16px}
-#hkTier .tp{background:var(--cd);border:1px solid var(--ln);border-radius:14px;padding:20px 18px}
-#hkTier .tp.pro{border-color:var(--ac)}
-#hkTier .tt{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-#hkTier .tt h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}
-#hkTier .ts{font-size:12.5px;color:var(--mu)}#hkTier .ts.off{color:var(--ac)}
-#hkTier .td{margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--mu)}
-#hkTier .tq{display:flex;align-items:baseline;gap:8px;margin:18px 0 14px}
-#hkTier .tq b{font-size:40px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-#hkTier .tq span{font-size:14px;color:var(--mu)}
-#hkTier .tb{display:block;width:100%;min-height:48px;padding:12px 14px;border-radius:10px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;border:1px solid transparent;transition:transform .12s ease,opacity .15s}
-#hkTier .tb:active:not(:disabled){transform:scale(.98)}
-#hkTier .tb.main{background:var(--ac);color:#fff}
-#hkTier .tb.ghost{background:transparent;color:var(--mu);border-color:var(--ln);cursor:default;font-weight:600}
-#hkTier .tb:disabled{opacity:1}#hkTier .tb.main:disabled{opacity:.6;cursor:wait}
-#hkTier .tb.ld::after{content:"";display:inline-block;width:13px;height:13px;margin-left:8px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;vertical-align:-2px;animation:hkTspin .8s linear infinite}
-@keyframes hkTspin{to{transform:rotate(360deg)}}
-#hkTier .te{margin:10px 0 0;padding:9px 12px;border:1px solid var(--ac);border-radius:10px;font-size:13px;line-height:1.4;color:var(--ac)}#hkTier .te[hidden]{display:none}
-#hkTier .tl{display:block;margin:10px auto 0;padding:8px 10px;background:none;border:0;color:var(--mu);font:inherit;font-size:13.5px;text-decoration:underline;cursor:pointer}
-#hkTier .tm{height:6px;margin-top:16px;border-radius:3px;background:var(--wk);overflow:hidden}
-#hkTier .tm i{display:block;height:100%;background:var(--ac);transform-origin:left;animation:hkTgrow .7s .25s cubic-bezier(.2,.8,.2,1) both}
-@keyframes hkTgrow{from{transform:scaleX(0)}}
-#hkTier .tu{margin:8px 0 0;font-size:12.5px;color:var(--mu)}
-#hkTier .tg{margin-top:22px;padding-top:18px;border-top:1px solid var(--ln)}
-#hkTier .tg h3{margin:0 0 12px;font-size:12.5px;font-weight:700;color:var(--mu)}
-#hkTier .tr{list-style:none;margin:0;padding:0;display:grid;gap:14px}
-#hkTier .tfr{margin-top:20px;padding-top:18px;border-top:1px solid var(--ln)}
-#hkTier .tr li{display:grid;grid-template-columns:24px 1fr;gap:12px;align-items:start;opacity:0;transform:translateY(8px)}
-#hkTier.on .tr li{animation:hkTrow .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 32ms + 140ms)}
-@keyframes hkTrow{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#hkTier .tr b{display:block;font-size:14.5px;font-weight:600;line-height:1.35}
-#hkTier .tr small{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--mu)}
-#hkTier .ti{color:var(--tx);display:grid;place-items:center;height:22px}
-#hkTier .tk{color:var(--ac);display:grid;place-items:center;height:22px}
-#hkTier .tz{margin:18px 0 0;font-size:12.5px;line-height:1.45;color:var(--mu)}
-#hkTier .ty{margin-top:18px}#hkTier .ty span{display:block;margin-bottom:8px;font-size:12.5px;font-weight:700;color:var(--mu)}
-#hkTier .ty div{display:flex;flex-wrap:wrap;gap:8px}
-#hkTier .ty i{font-style:normal;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:8px;background:#fff;color:#1b1b22;font-size:12px;font-weight:700;border:1px solid rgba(22,23,26,.12)}
-#hkTier .ty img{height:16px;width:auto;max-width:34px;object-fit:contain}
-#hkTier .tf{margin:14px 0 0;font-size:12.5px;line-height:1.45;color:var(--mu)}
-@media(min-width:1000px){#hkTier .tw{max-width:1020px;padding-top:calc(28px + env(safe-area-inset-top))}#hkTier .tc{grid-template-columns:1.25fr 1fr;align-items:start}#hkTier .tp{padding:26px 24px}}
-@media(prefers-reduced-motion:reduce){#hkTier,#hkTier *{animation:none!important;transition:none!important}#hkTier .tr li{opacity:1;transform:none}#hkTier .tm i{transform:none}}
+#hkTier .kt-note{display:block;margin:0 0 16px;padding:12px 14px;border:1px solid var(--ln);border-radius:14px;background:var(--cd);font-size:14px;line-height:1.45}
+#hkTier .kt-cards{display:grid;gap:18px}
+#hkTier .kt-card{display:block;padding:24px 20px 26px;border-radius:28px;border:1px solid var(--ln);background:var(--cd);
+opacity:0;transform:translateY(14px)}
+#hkTier.kt-on .kt-card{animation:ktUp .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--c) * 90ms + 60ms)}
+#hkTier .kt-pro{background:var(--pc);border-color:var(--ac)}
+@keyframes ktUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+#hkTier .kt-name{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#hkTier .kt-nm{display:block;font-size:24px;font-weight:700;letter-spacing:-.02em}
+#hkTier .kt-st{display:block;font-size:13px;color:var(--mu);text-align:right}
+#hkTier .kt-st.kt-off{color:var(--ac)}
+#hkTier .kt-sub{display:block;margin-top:18px;font-size:19px;line-height:1.3;font-weight:700;letter-spacing:-.01em}
+#hkTier .kt-desc{display:block;margin-top:8px;font-size:15px;line-height:1.5;color:var(--mu)}
+#hkTier .kt-btn{display:block;width:100%;min-height:52px;margin-top:20px;padding:13px 16px;border:1px solid transparent;border-radius:999px;font:inherit;font-size:16px;font-weight:700;text-align:center;cursor:pointer;transition:transform .12s ease,opacity .15s}
+#hkTier .kt-btn:active:not(:disabled){transform:scale(.98)}
+#hkTier .kt-main{background:var(--ac);color:#fff}
+#hkTier .kt-main:disabled{opacity:.6;cursor:wait}
+#hkTier .kt-ghost{background:transparent;color:var(--mu);border-color:var(--ln);cursor:default;font-weight:600}
+#hkTier .kt-btn.ld::after{content:"";display:inline-block;width:14px;height:14px;margin-left:8px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;vertical-align:-2px;animation:ktSpin .8s linear infinite}
+@keyframes ktSpin{to{transform:rotate(360deg)}}
+#hkTier .kt-err{display:block;margin-top:12px;padding:10px 12px;border:1px solid var(--ac);border-radius:12px;font-size:14px;line-height:1.4;color:var(--ac)}
+#hkTier .kt-err[hidden]{display:none}
+#hkTier .kt-link{display:block;margin:12px auto 0;padding:8px 10px;border:0;background:none;color:var(--mu);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+#hkTier .kt-price{display:flex;align-items:baseline;gap:8px;margin-top:24px}
+#hkTier .kt-big{display:block;font-size:44px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--tx)}
+#hkTier .kt-per{display:block;font-size:15px;color:var(--mu)}
+#hkTier .kt-meter{display:block;height:6px;margin-top:18px;border-radius:3px;background:var(--wk);overflow:hidden}
+#hkTier .kt-meter span{display:block;height:100%;background:var(--ac);transform-origin:left;animation:ktGrow .7s .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes ktGrow{from{transform:scaleX(0)}}
+#hkTier .kt-use{display:block;margin-top:8px;font-size:13px;color:var(--mu)}
+#hkTier .kt-list{display:grid;gap:20px;margin-top:26px}
+#hkTier .kt-row{display:grid;grid-template-columns:24px 1fr;gap:14px;align-items:start;opacity:0;transform:translateY(8px)}
+#hkTier.kt-on .kt-row{animation:ktUp .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 30ms + 220ms)}
+#hkTier .kt-ic{display:grid;place-items:center;height:24px;color:var(--mu)}
+#hkTier .kt-pro .kt-ic{color:var(--ac)}
+#hkTier .kt-tx{display:block}
+#hkTier .kt-rt{display:block;font-size:16px;line-height:1.4;font-weight:500}
+#hkTier .kt-rd{display:block;margin-top:2px;font-size:13.5px;line-height:1.4;color:var(--mu)}
+#hkTier .kt-soon{display:block;margin-top:22px;font-size:13px;line-height:1.45;color:var(--mu)}
+#hkTier .kt-pay{display:block;margin-top:22px}
+#hkTier .kt-pl{display:block;margin-bottom:10px;font-size:13px;font-weight:700;color:var(--mu)}
+#hkTier .kt-chips{display:flex;flex-wrap:wrap;gap:8px}
+#hkTier .kt-chip{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:10px;background:#fff;color:#1b1b22;font-size:13px;font-weight:700;border:1px solid rgba(22,23,26,.12)}
+#hkTier .kt-pi{display:block;width:auto;height:16px;max-width:36px;object-fit:contain}
+#hkTier .kt-fine{display:block;margin-top:16px;font-size:13px;line-height:1.5;color:var(--mu)}
+@media(min-width:1000px){#hkTier .kt-wrap{max-width:1040px;padding-top:calc(32px + env(safe-area-inset-top))}#hkTier .kt-cards{grid-template-columns:1.25fr 1fr;align-items:start;gap:22px}}
+@media(prefers-reduced-motion:reduce){#hkTier,#hkTier *{animation:none!important;transition:none!important}#hkTier .kt-card,#hkTier .kt-row{opacity:1;transform:none}}
 
 /* kartu Tier di Pengaturan: rata, tanpa gradasi dan glow */
 .hkpc{background:#131318!important;border:1px solid rgba(255,255,255,.12)!important;box-shadow:none!important}
