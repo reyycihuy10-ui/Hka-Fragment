@@ -1119,6 +1119,7 @@ function set(o){var nv=q('#nv'),bn=q('#bNav');if(!nv||!bn)return;nv.classList.to
 window.hkaNavSet=set;
 document.addEventListener('click',function(e){var nv=q('#nv'),t=e.target;if(!nv||!t||!t.closest)return;
  if(t.closest('#bNav')){e.stopPropagation();set(!nv.classList.contains('open'));return}
+ if(t.closest('#nv [data-close]')){e.stopPropagation();set(false);var hb=q('#bNav');if(hb)hb.focus();return}
  if(!nv.classList.contains('open'))return;
  if(t.closest('#nv button'))setTimeout(function(){set(false)},0);else if(!nv.contains(t))set(false)},true);
 document.addEventListener('keydown',function(e){if(e.key==='Escape')set(false)});
@@ -3375,7 +3376,7 @@ setTimeout(function(){try{if(sessionStorage.getItem('hka_skip')||localStorage.ge
 ;{
 
 (()=>{try{
-const R={dash:'home',home:'home',editor:'editor',search:'search',settings:'settings',terminal:'editor'},V={home:'/dash',editor:'/editor',search:'/search',settings:'/settings'};
+const R={dash:'home',home:'home',editor:'editor',search:'search',settings:'settings',terminal:'editor',donate:'donate'},V={home:'/dash',editor:'/editor',search:'/search',settings:'/settings',donate:'/donate/'};
 const P0=location.pathname;let qt=1;
 const nid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const cid=()=>{if(!AIC.cid){AIC.cid=(AIC.length&&localStorage.getItem('hka_cid'))||nid();try{localStorage.setItem('hka_cid',AIC.cid)}catch(e){}}return AIC.cid};

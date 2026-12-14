@@ -3083,6 +3083,20 @@ def email_confirm():
     return jsonify(user=_pub(q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (u['id'],)).fetchone()))
 
 
+DONATE_URL = 'https://saweria.co/hkaproduction'
+
+
+@bp.get('/api/donate/config')
+def donate_config():
+    # Tautan donasi Saweria. Boleh diganti lewat HKA_SAWERIA_URL, tetapi hanya untuk domain saweria.co.
+    u = (os.environ.get('HKA_SAWERIA_URL') or DONATE_URL).strip()
+    if not u.startswith('https://saweria.co/') or len(u) > 120:
+        u = DONATE_URL
+    r = jsonify(url=u, handle=u.rstrip('/').rsplit('/', 1)[-1])
+    r.headers['Cache-Control'] = 'public, max-age=300'
+    return r
+
+
 def create_app():
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
@@ -3091,8 +3105,19 @@ def create_app():
     def _pg(**_k):
         return page()
     for _i, _r in enumerate(('/dash', '/home', '/editor', '/search', '/terminal', '/settings', '/chat', '/chat/<cid>',
-                             '/auth', '/auth/login', '/auth/signup', '/roblox/', '/tier/')):
+                             '/auth', '/auth/login', '/auth/signup', '/roblox/', '/tier/',
+                             '/donate/', '/donate/<path:sub>')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
+    @app.route('/hka-donate.js')
+    def _hka_donate_js():
+        r = send_file(os.path.join(HERE, 'hka-donate.js'), mimetype='application/javascript')
+        r.headers['Cache-Control'] = 'no-cache'
+        return r
+    @app.route('/hka-donate-qr.png')
+    def _hka_donate_qr():
+        r = send_file(os.path.join(HERE, 'hka-donate-qr.png'), mimetype='image/png')
+        r.headers['Cache-Control'] = 'public, max-age=86400'
+        return r
     @app.route('/hka-lang.js')
     def _hka_lang_js():
         r = send_file(os.path.join(HERE, 'hka-lang.js'), mimetype='application/javascript')
