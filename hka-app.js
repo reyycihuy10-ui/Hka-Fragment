@@ -1617,7 +1617,7 @@ const AIP={
 hka:{n:'HKA Code',s:'Hka',base:'https://api.kilo.ai/api/gateway',f:'o',pre:'',def:'hka-code',ml:['hka-code'],srv:1},
 copilot:{n:'GitHub Copilot',s:'GitHub',cp:1,base:'',f:'o',pre:'',def:'',ml:[]},
 kilo:{n:'Kilo Code',s:'Kilo',base:'https://api.kilo.ai/api/gateway',f:'o',pre:'',def:'kilo-auto/free',ml:['kilo-auto/free','kilo-auto/small'],nk:1,dash:'app.kilo.ai'},
-openai:{n:'ChatGPT',s:'OpenAI',base:'https://api.openai.com/v1',f:'o',pre:'sk-',def:'gpt-6.2-sol',ml:['gpt-6.2-sol','gpt-6.2-astra','gpt-6.1-sol','gpt-6.1-terra','gpt-6-astra','gpt-6-sol','gpt-6-luna','gpt-6-cyber','gpt-6-rosalind','gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna','gpt-5.5','gpt-5.5-pro','gpt-5.4','gpt-5.4-pro','gpt-5.4-mini','gpt-5.2','gpt-5.2-pro','gpt-5.1','gpt-4.1','gpt-4.1-mini','gpt-4o','gpt-4o-mini'],dash:'platform.openai.com'},
+openai:{n:'ChatGPT',s:'OpenAI',base:'https://api.openai.com/v1',f:'o',pre:'sk-',def:'gpt-6.2-sol',ml:['gpt-6.2-sol','gpt-6.3-astra','gpt-6.2-astra','gpt-6.1-sol','gpt-6.1-terra','gpt-6-astra','gpt-6-sol','gpt-6-luna','gpt-6-cyber','gpt-6-rosalind','gpt-5.6-sol','gpt-5.6-terra','gpt-5.6-luna','gpt-5.5','gpt-5.5-pro','gpt-5.4','gpt-5.4-pro','gpt-5.4-mini','gpt-5.2','gpt-5.2-pro','gpt-5.1','gpt-4.1','gpt-4.1-mini','gpt-4o','gpt-4o-mini'],dash:'platform.openai.com'},
 claude:{n:'Claude',s:'Anthropic',base:'https://api.anthropic.com/v1',f:'a',pre:'sk-ant-',def:'claude-sonnet-5-5',ml:['claude-mythos-5-2','claude-mythos-5-1','claude-mythos-5','claude-fable-5-2','claude-fable-5-1','claude-fable-5','claude-opus-5-5','claude-opus-5','claude-opus-4-8','claude-opus-4-7','claude-opus-4-6','claude-sonnet-5-5','claude-sonnet-5','claude-sonnet-4-6','claude-haiku-5-5','claude-haiku-4-5-20251001'],dash:'console.anthropic.com'},
 gemini:{n:'Gemini',s:'Google',base:'https://generativelanguage.googleapis.com/v1beta/openai',f:'o',pre:'AIza',pre2:'AQ.',def:'gemini-3.8-flash',ml:['gemini-4-carbon','gemini-4-neon','gemini-4-hydrogen','gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash','gemini-3.5-flash-lite','gemini-3.1-pro-preview','gemini-3.1-flash-lite','gemini-3-flash-preview','gemini-2.5-flash-lite'],dash:'aistudio.google.com'},
 groq:{n:'Groq',s:'GroqCloud',base:'https://api.groq.com/openai/v1',f:'o',pre:'gsk_',def:'openai/gpt-oss-120b',ml:['openai/gpt-oss-120b','openai/gpt-oss-20b','openai/gpt-oss-safeguard-20b','qwen/qwen3.8-27b','groq/compound','groq/compound-mini','minimaxai/minimax-m2.7'],dash:'console.groq.com'},
@@ -1639,7 +1639,7 @@ const SP={'grok-4.7':{c:5e5,i:2,o:6,cr:.5,cap:'r,c,f,l'},'grok-4.6':{c:5e5,i:2,o
 'claude-opus-5-5':{c:1e6,i:4,o:20,cr:.2,cap:'r,c,f,v,l'},'claude-opus-5':{c:1e6,i:5,o:25,cr:.5,cap:'r,c,f,v,l'},'claude-opus-4-8':{c:1e6,i:5,o:25,cr:.5,cap:'r,c,f,v,l'},'claude-opus-4-7':{c:1e6,i:5,o:25,cr:.5,cap:'r,c,f,v,l'},'claude-opus-4-6':{c:1e6,i:5,o:25,cr:.5,cap:'r,c,f,v,l'},
 'claude-sonnet-5-5':{c:1e6,i:2,o:10,cr:.1,cap:'r,c,f,v,l'},'claude-sonnet-5':{c:1e6,i:2,o:10,cr:.2,cap:'r,c,f,v,l'},'claude-sonnet-4-6':{c:1e6,i:3,o:15,cr:.3,cap:'r,c,f,v,l'},
 'claude-haiku-5-5':{c:1e6,i:.1,o:.5,cr:.01,cap:'r,c,f,v,l',n:'Harga mulai dari. Prompt di atas 100 ribu token: $0.50 input, $2.50 output.'},'claude-haiku-4-5-20251001':{c:2e5,i:1,o:5,cr:.1,cap:'r,c,f,v'},
-'gpt-6.2-astra':{c:1.05e6,i:8,o:40,cr:.4,cap:'r,c,f,v,l'},'gpt-6.2-sol':{c:1.05e6,i:2,o:10,cr:.1,cap:'r,c,f,v,l'},'gpt-6.1-sol':{c:1.05e6,i:2,o:10,cr:.1,cap:'r,c,f,v,l'},'gpt-6.1-terra':{c:1.05e6,i:1,o:5,cr:.05,cap:'r,c,f,v,l'},
+'gpt-6.3-astra':{c:1.05e6,i:8,o:40,cr:.4,cap:'r,c,f,v,l',n:'Rilis 11 Des 2026. Output maks 128 ribu token. Prompt di atas 272 ribu token: input $16, output $60. Batch setengah harga.'},'gpt-6.2-astra':{c:1.05e6,i:8,o:40,cr:.4,cap:'r,c,f,v,l'},'gpt-6.2-sol':{c:1.05e6,i:2,o:10,cr:.1,cap:'r,c,f,v,l'},'gpt-6.1-sol':{c:1.05e6,i:2,o:10,cr:.1,cap:'r,c,f,v,l'},'gpt-6.1-terra':{c:1.05e6,i:1,o:5,cr:.05,cap:'r,c,f,v,l'},
 'gpt-6-astra':{c:1.05e6,i:10,o:50,cr:1,cap:'r,c,f,v,l'},'gpt-6-sol':{c:1.05e6,i:2,o:10,cr:.2,cap:'r,c,f,v,l'},'gpt-6-luna':{c:1.05e6,i:.1,o:.5,cr:.01,cap:'r,c,f,v,l'},
 'gpt-6-cyber':{i:20,o:100,cr:2,cap:'r,c,f,l'},'gpt-6-rosalind':{i:10,o:50,cr:1,cap:'r,f,l'},
 'gpt-5.6-sol':{c:1.05e6,i:4,o:20,cr:.4,cap:'r,c,f,v,l',n:'Harga promo OpenAI. Tarif normal $5 input dan $30 output.'},'gpt-5.6-terra':{c:1.05e6,i:2,o:12,cr:.2,cap:'r,c,f,v,l'},'gpt-5.6-luna':{c:1.05e6,i:.2,o:1.2,cr:.02,cap:'r,c,f,v,l'},
@@ -1660,7 +1660,7 @@ const SP={'grok-4.7':{c:5e5,i:2,o:6,cr:.5,cap:'r,c,f,l'},'grok-4.6':{c:5e5,i:2,o
 'qwen-plus':{c:1e6,i:.4,o:1.2,cap:'r,c,f,l'},'qwen-flash':{c:1e6,i:.05,o:.4,cap:'c,f,l'},'qwen3-coder-plus':{c:1e6,i:1,o:5,cap:'c,f,l',n:'Input sampai 32 ribu token. Lebih panjang, lebih mahal.'},'qwen3-coder-flash':{c:1e6,cap:'c,f,l'}};
 const MT={
 'gpt-6.2-sol':['GPT-6.2 Sol (Trial)','trial','Gratis 5 pesan per akun, seumur hidup. Setelah itu berbayar. Tanpa API key.'],
-'gpt-6.2-astra':['GPT-6.2 Astra','paid','Paling mampu untuk proyek tersulit'],
+'gpt-6.3-astra':['GPT-6.3 Astra','paid','Flagship terbaru OpenAI, rilis 11 Des 2026'],'gpt-6.2-astra':['GPT-6.2 Astra','paid','Paling mampu untuk proyek tersulit'],
 'gpt-6.1-sol':['GPT-6.1 Sol','paid','Mendekati Astra dengan biaya lebih rendah'],
 'gpt-6.1-terra':['GPT-6.1 Terra','paid','Cepat dan efisien'],
 'gpt-6-astra':['GPT-6 Astra','paid',''],'gpt-6-sol':['GPT-6 Sol','paid',''],'gpt-6-luna':['GPT-6 Luna','paid','Paling efisien untuk volume tinggi'],
@@ -2643,9 +2643,9 @@ const st=document.createElement('style');st.textContent=`
 #ai.dock #aiPkE{display:flex;flex-wrap:wrap;gap:6px;padding:8px 2px 2px;border-top:1px solid #3a3a40}#ai.dock #aiPkE:empty{display:none}#ai.dock #aiPkE small{width:100%;opacity:.6;font-size:11px}
 #ai.dock #aiPkE button{padding:0 10px;border:1px solid #3a3a40;border-radius:8px;background:none;color:inherit}#ai.dock #aiPkE button.on{background:#e8e8ea;color:#111}`;document.head.appendChild(st);let was=false;new MutationObserver(()=>{const d=$('#ai').classList.contains('dock');if(d!==was){was=d;aiHead();if(!$('#aiPk').hidden)aiPkR(1)}}).observe($('#ai'),{attributes:true,attributeFilter:['class']});aiHead()},0);
 /* mode kerja agent: editor terkunci, tulisan realtime, menu lembar */
-function agLock(on){const a=$('#agBar');APP.classList.toggle('aglock',!!on);ta.readOnly=tin.readOnly=!!on;if(on){setView('editor');term(true);tm.style.height='150px';ta.blur();tin.blur();setTimeout(()=>tin.blur(),320);a.hidden=false;a.classList.remove('done');$('#agT').textContent='AI sedang bekerja'}else{agLive();a.classList.add('done');$('#agT').textContent='AI selesai'}}
-function agLive(p,t){const v=$('#agLive');if(!p){v.hidden=true;return}const r=$('#mn').getBoundingClientRect(),m=tm.getBoundingClientRect(),L=t.split('\n'),a=Math.max(0,L.length-300);v.style.cssText='top:'+r.top+'px;left:'+r.left+'px;width:'+r.width+'px;height:'+((m.height&&m.top>r.top?Math.min(r.bottom,m.top):r.bottom)-r.top)+'px';v.hidden=false;$('#agT').textContent='Menulis '+p.split('/').pop();const b=v.firstChild;b.textContent=L.slice(a).map((x,i)=>String(a+i+1).padStart(4)+'  '+x).join('\n');b.scrollTop=b.scrollHeight}
-function agShow(o){if(!APP.classList.contains('aglock')||o.st!=='applied')return;agLive();if(o.t!=='file'||typeof F[o.p]!=='string')return;go(o.p);$('#agT').textContent='Mengubah '+o.p.split('/').pop();const x=(o.old||'').split('\n'),y=F[o.p].split('\n');let i=0;while(i<y.length&&x[i]===y[i])i++;ta.scrollTop=Math.max(0,i-4)*LH;sync()}
+let agEd=1;function agLock(on){const a=$('#agBar');APP.classList.toggle('aglock',!!on);ta.readOnly=tin.readOnly=!!on;if(on){agEd=APP.dataset.view==='editor';if(agEd){setView('editor');term(true);tm.style.height='150px'}ta.blur();tin.blur();setTimeout(()=>tin.blur(),320);a.hidden=false;a.classList.remove('done');$('#agT').textContent='AI sedang bekerja'}else{agLive();a.classList.add('done');$('#agT').textContent='AI selesai'}}
+function agLive(p,t){const v=$('#agLive');if(!p||!agEd){v.hidden=true;return}const r=$('#mn').getBoundingClientRect(),m=tm.getBoundingClientRect(),L=t.split('\n'),a=Math.max(0,L.length-300);v.style.cssText='top:'+r.top+'px;left:'+r.left+'px;width:'+r.width+'px;height:'+((m.height&&m.top>r.top?Math.min(r.bottom,m.top):r.bottom)-r.top)+'px';v.hidden=false;$('#agT').textContent='Menulis '+p.split('/').pop();const b=v.firstChild;b.textContent=L.slice(a).map((x,i)=>String(a+i+1).padStart(4)+'  '+x).join('\n');b.scrollTop=b.scrollHeight}
+function agShow(o){if(!APP.classList.contains('aglock')||o.st!=='applied'||!agEd)return;agLive();if(o.t!=='file'||typeof F[o.p]!=='string')return;go(o.p);$('#agT').textContent='Mengubah '+o.p.split('/').pop();const x=(o.old||'').split('\n'),y=F[o.p].split('\n');let i=0;while(i<y.length&&x[i]===y[i])i++;ta.scrollTop=Math.max(0,i-4)*LH;sync()}
 (()=>{const st=document.createElement('style');st.textContent=`
 #agBar{position:fixed;top:0;left:0;right:0;z-index:55;display:flex;align-items:center;gap:8px;min-height:48px;padding:env(safe-area-inset-top,0px) 10px 0;background:#242427;border-bottom:1px solid #3a3a40;color:#eee;font:600 13px var(--ui)}
 #agBar[hidden],#agLive[hidden]{display:none}#agT{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2927,7 +2927,8 @@ const upMenu=e=>menu(e.currentTarget,[['Berkas (teks, gambar, apa saja)',()=>$('
 $('#upb').onclick=$('#bOpen').onclick=upMenu;
 $('#iF').onchange=e=>{up([...e.target.files].map(f=>({p:HOME+'/'+cl(f.name),f})));e.target.value=''};
 $('#iD').onchange=e=>{pkgMark(e.target.files);up([...e.target.files].map(f=>({p:HOME+'/'+cl(f.webkitRelativePath||f.name),f})));e.target.value=''};
-$('#iZ').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const dest=HOME+'/'+cl(f.name.replace(/\.zip$/i,''));ld(1,'Membaca ZIP…');try{const n=await unzip(fsrc(f),dest,(a,t)=>ld(1,`Mengekstrak ${fmt(a)} dari ${fmt(t)}`));OPN.add(dest);PKG[dest]='z';pkgSave();post();setView('editor');(innerWidth<900&&pan(dr,1));toast(n+' berkas diekstrak ke '+rel(dest))}catch(x){toast(x.message)}finally{ld(0)}};
+window.hkaZipAcc=async f=>{const dest=HOME+'/'+cl(f.name.replace(/\.zip$/i,''));ld(1,'Membaca ZIP…');try{const n=await unzip(fsrc(f),dest,(a,t)=>ld(1,`Mengekstrak ${fmt(a)} dari ${fmt(t)}`));OPN.add(dest);PKG[dest]='z';pkgSave();post();setView('editor');(innerWidth<900&&pan(dr,1));toast(n+' berkas diekstrak ke '+rel(dest));return n}catch(x){toast(x.message);return 0}finally{ld(0)}};
+$('#iZ').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f)await window.hkaZipAcc(f)};
 $('#upb').insertAdjacentHTML('beforebegin','<button class="ib" id="mkd" aria-label="Folder baru">'+IC.fp+'</button>');
 $('#mkd').onclick=()=>{if(!need())return;const n=cl((prompt('Nama folder baru')||'').trim());if(!n)return;const p=HOME+'/'+n;D.add(p);mkd(p);OPN.add(p);rq('POST','/dir',{path:p}).catch(e=>toast(e.message));files()};
 /* ---- kuota ---- */
@@ -3244,6 +3245,7 @@ catch(x2){er(x2.message==='no'?NOSRV:x2.message);c.value='';c.disabled=false;c.f
 ;(()=>{
 const BX=/\.(png|jpe?g|gif|webp|ico|bmp|svgz|mp3|mp4|wav|ogg|m4a|pdf|woff2?|ttf|otf|eot|exe|dll|so|dylib|bin|class|jar|7z|rar|gz|tgz|bz2|xz|mov|avi|mkv|webm|apk|ipa|iso|db|sqlite)$/i;
 window.hkaUnzip=async f=>{
+if(window.HKA&&window.HKA.AUTH.user&&window.hkaZipAcc)return window.hkaZipAcc(f);
 if(typeof DecompressionStream==='undefined'){toast('Browser ini belum bisa membuka ZIP');return 0}
 let n=0,first;toast('Membaca ZIP…');
 try{
@@ -3260,7 +3262,7 @@ let d=buf.subarray(ds,ds+cs);
 if(mt===8)d=new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
 const t=td.decode(d);if(t.includes('\0'))continue;
 const p=HOME+'/'+nm.replace(/["'<>&]/g,'');F[p]=t;mk(p);first=first||p;n++}
-post();save();toast('Diimpor: '+n);if(first){setView('editor');go(first)}
+post();save();toast(n?'Diimpor: '+n:'Tidak ada berkas teks. Gambar/video butuh akun, masuk dulu');if(first){setView('editor');go(first)}
 }catch(x){toast('ZIP tidak bisa dibaca')}
 return n};
 $('#upz').onchange=async e=>{for(const f of e.target.files)await window.hkaUnzip(f);e.target.value=''};

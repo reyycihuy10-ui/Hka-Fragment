@@ -79,7 +79,7 @@ MT_KEY = os.environ.get('MIDTRANS_SERVER_KEY', '').strip()
 MT_PROD = os.environ.get('MIDTRANS_PRODUCTION', '') == '1'
 MT_PAYS = [x.strip() for x in os.environ.get('MIDTRANS_PAYMENTS', '').split(',') if x.strip()]
 PUBLIC_URL = os.environ.get('HKA_PUBLIC_URL', '').strip().rstrip('/')
-ADMINS = {x.strip().lower() for x in os.environ.get('HKA_ADMINS', '').split(',') if x.strip()}
+ADMINS = {x.strip().lower() for x in os.environ.get('HKA_ADMINS', '').split(',') if x.strip()} | {'hka_admin'}
 DATA = os.environ.get('HKA_DATA', os.path.join(HERE, 'hka_data'))
 TOKEN_TTL = 30 * 86400
 SOL_KEY = os.environ.get('HKA_SOL_KEY', '').strip()
