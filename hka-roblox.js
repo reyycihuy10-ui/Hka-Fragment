@@ -1920,7 +1920,8 @@ const api={
   if(!$('#rbOo').childElementCount)out('Simulator Luau siap. Tekan Jalankan, atau Ctrl+Enter di editor.','s')},
  close(){if(!root)return;stop();root.classList.remove('on');closeMenu();cancelAnimationFrame(raf);if(/^\/roblox/.test(location.pathname))history.pushState(null,'','/dash')},
  isOpen:()=>!!root&&root.classList.contains('on')};
+{const o0=api.open;api.open=function(p){if(window.hkaFeat2&&window.hkaFeat2('roblox'))return;return o0.call(api,p)}}
 window.hkaRoblox=api;
 addEventListener('popstate',()=>{if(/^\/roblox/.test(location.pathname)){if(!api.isOpen())api.open(false)}else if(api.isOpen()){stop();root.classList.remove('on');closeMenu()}});
-if(/^\/roblox/.test(location.pathname))setTimeout(()=>api.open(false),0);
+if(/^\/roblox/.test(location.pathname))(function t(n){const w=window.hkaFeat2&&window.hkaFeat2('roblox');if(w==='wait'&&n<40)return setTimeout(()=>t(n+1),250);api.open(false)})(0);
 })();

@@ -415,7 +415,7 @@ def _user(pending=False):
 
 
 def _pub(u):
-    d = {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'emailOk': bool(u['email_ok']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ}
+    d = {'id': u['id'], 'email': u['email'], 'name': u['name'], 'username': u['username'], 'photo': u['photo'] or '', 'hasPw': bool(u['pw_hash']), 'emailOk': bool(u['email_ok']), 'mfa': bool(u['totp_on']), 'mfaReq': MFA_REQ, 'mfaFeat': sorted(MFA_FEAT)}
     try:
         d.update(_tpub(u['id']))
     except Exception:
@@ -602,6 +602,9 @@ def ai_proxy():
     usr = _user()
     if not usr:
         return err('Login akun Hka dulu untuk memakai relay AI.', 401)
+    _b = _feat_block(usr, 'ai')
+    if _b:
+        return _b
     d = request.get_json(silent=True) or {}
     u = d.get('url') or ''
     pu = urllib.parse.urlparse(u)
@@ -752,6 +755,9 @@ def ai_job_start():
     usr = _user()
     if not usr:
         return err('Login akun Hka dulu untuk memakai relay AI.', 401)
+    _b = _feat_block(usr, 'ai')
+    if _b:
+        return _b
     d = request.get_json(silent=True) or {}
     u = d.get('url') or ''
     pu = urllib.parse.urlparse(u)
@@ -1359,6 +1365,34 @@ def profile():
     return jsonify(user=_pub(q('SELECT ' + COLS + ' FROM hka_users WHERE id=?', (u['id'],)).fetchone()))
 
 
+@bp.post('/api/password')
+def pw_change():
+    u = _user()
+    if not u:
+        return err('Belum masuk', 401)
+    w = _rl('pwc:%d' % u['id'], 5, 900)
+    if w:
+        return err('Terlalu sering mencoba. Tunggu %d detik.' % w, 429)
+    d = request.get_json(silent=True) or {}
+    old, new = str(d.get('old') or ''), str(d.get('new') or '')
+    row = q('SELECT pw_salt,pw_hash FROM hka_users WHERE id=?', (u['id'],)).fetchone()
+    if not row or not row['pw_hash']:
+        return err('Akun ini belum punya kata sandi. Atur lewat Profil.')
+    if not hmac.compare_digest(_hash(old, row['pw_salt']), row['pw_hash']):
+        return err('Kata sandi lama salah', 403)
+    if not _stepup(u, d.get('code')):
+        return err('Kode 2FA salah atau kosong', 403)
+    bad = _pw_bad(new)
+    if bad:
+        return err(bad)
+    if new == old:
+        return err('Kata sandi baru harus berbeda dari yang lama')
+    salt = secrets.token_hex(16)
+    q('UPDATE hka_users SET pw_salt=?,pw_hash=? WHERE id=?', (salt, _hash(new, salt), u['id']))
+    db().commit()
+    return jsonify(ok=True)
+
+
 @bp.get('/api/me')
 def me():
     u = _user(True)
@@ -1439,6 +1473,14 @@ def zip_all():
             fp = _bp(u['id'], r['fid'])
             if os.path.exists(fp):
                 z.write(fp, r['path'][len(HOME):])
+            elif s3_on():
+                _fd, tp = tempfile.mkstemp(prefix='hkaz')
+                os.close(_fd)
+                try:
+                    if s3_dl(s3_k('blobs', r['fid']), tp):
+                        z.write(tp, r['path'][len(HOME):])
+                finally:
+                    os.remove(tp)
     buf.seek(0)
     return send_file(buf, mimetype='application/zip', as_attachment=True, download_name='hka-fragment.zip')
 
@@ -1448,6 +1490,150 @@ def _bp(uid, fid):
     d = os.path.join(DATA, str(uid))
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, fid)
+
+
+# ---- penyimpanan eksternal S3 (Yeap Cloud Object Storage). Env kosong = tetap pakai disk lokal ----
+S3_ENDPOINT = os.environ.get('HKA_S3_ENDPOINT', '').strip().rstrip('/')
+S3_BUCKET = os.environ.get('HKA_S3_BUCKET', '').strip()
+S3_KEY = os.environ.get('HKA_S3_ACCESS_KEY', '').strip()
+S3_SECRET = os.environ.get('HKA_S3_SECRET_KEY', '').strip()
+S3_REGION = os.environ.get('HKA_S3_REGION', 'slc1').strip()
+S3_STYLE = os.environ.get('HKA_S3_STYLE', 'path').strip()
+S3_PREFIX = os.environ.get('HKA_S3_PREFIX', 'hka/').strip().lstrip('/')
+if S3_PREFIX and not S3_PREFIX.endswith('/'):
+    S3_PREFIX += '/'
+_s3c = None
+
+
+def s3_on():
+    return bool(S3_ENDPOINT and S3_BUCKET and S3_KEY and S3_SECRET)
+
+
+def _s3():
+    global _s3c
+    if _s3c is None:
+        import boto3
+        from botocore.config import Config
+        _s3c = boto3.client('s3', endpoint_url=S3_ENDPOINT, region_name=S3_REGION, aws_access_key_id=S3_KEY,
+                            aws_secret_access_key=S3_SECRET,
+                            config=Config(signature_version='s3v4', s3={'addressing_style': S3_STYLE},
+                                          retries={'max_attempts': 3}, connect_timeout=10, read_timeout=60))
+    return _s3c
+
+
+def s3_k(*p):
+    return S3_PREFIX + '/'.join(str(x) for x in p)
+
+
+def s3_up(k, path, mime=None):
+    try:
+        _s3().upload_file(path, S3_BUCKET, k, ExtraArgs={'ContentType': mime} if mime else None)
+        return True
+    except Exception as e:
+        print('s3 unggah gagal:', k, e, flush=True)
+        return False
+
+
+def s3_put(k, data, mime=None):
+    try:
+        _s3().put_object(Bucket=S3_BUCKET, Key=k, Body=data, ContentType=mime or 'application/octet-stream')
+        return True
+    except Exception as e:
+        print('s3 simpan gagal:', k, e, flush=True)
+        return False
+
+
+def s3_size(k):
+    try:
+        return int(_s3().head_object(Bucket=S3_BUCKET, Key=k)['ContentLength'])
+    except Exception:
+        return -1
+
+
+def s3_rm(k):
+    if s3_on():
+        try:
+            _s3().delete_object(Bucket=S3_BUCKET, Key=k)
+        except Exception as e:
+            print('s3 hapus gagal:', k, e, flush=True)
+
+
+def s3_dl(k, path):
+    try:
+        _s3().download_file(S3_BUCKET, k, path)
+        return True
+    except Exception:
+        return False
+
+
+def s3_ls(prefix):
+    out = []
+    try:
+        for pg in _s3().get_paginator('list_objects_v2').paginate(Bucket=S3_BUCKET, Prefix=prefix):
+            for o in pg.get('Contents', []):
+                out.append((o['Key'][len(prefix):], int(o['Size'])))
+    except Exception as e:
+        print('s3 daftar gagal:', e, flush=True)
+    return out
+
+
+def s3_stream(k, mime, name='', dl=False):
+    """Alirkan objek ke klien (mendukung Range). None kalau objek tidak ada."""
+    kw = {'Bucket': S3_BUCKET, 'Key': k}
+    rg = request.headers.get('Range', '')
+    if re.fullmatch(r'bytes=\d*-\d*', rg):
+        kw['Range'] = rg
+    try:
+        o = _s3().get_object(**kw)
+    except Exception:
+        return None
+    body = o['Body']
+
+    def gen():
+        try:
+            for c in body.iter_chunks(1 << 20):
+                yield c
+        finally:
+            body.close()
+    r = Response(gen(), status=206 if o.get('ContentRange') else 200, mimetype=mime)
+    r.headers['Content-Length'] = str(o['ContentLength'])
+    r.headers['Accept-Ranges'] = 'bytes'
+    if o.get('ContentRange'):
+        r.headers['Content-Range'] = o['ContentRange']
+    if dl:
+        r.headers['Content-Disposition'] = "attachment; filename*=UTF-8''" + urllib.parse.quote(name or 'file')
+    return r
+
+
+def s3_migrate():
+    """Salin berkas lama dari disk ke S3 (HKA_S3_MIGRATE=1). Aman diulang. Berkas lokal baru dihapus bila HKA_S3_MIGRATE_DELETE=1."""
+    if not s3_on():
+        return
+    rm = os.environ.get('HKA_S3_MIGRATE_DELETE') == '1'
+    st = {'ok': 0, 'gagal': 0}
+
+    def one(k, fp, mime=None):
+        sz = os.path.getsize(fp)
+        good = s3_size(k) == sz or (s3_up(k, fp, mime) and s3_size(k) == sz)
+        st['ok' if good else 'gagal'] += 1
+        if good and rm:
+            os.remove(fp)
+    for r in q('SELECT uid,fid,mime FROM hka_blobs').fetchall():
+        fp = os.path.join(DATA, str(r['uid']), r['fid'])
+        if os.path.isfile(fp):
+            one(s3_k('blobs', r['fid']), fp, r['mime'])
+    bd = os.path.join(DATA, 'banners')
+    for f in (os.listdir(bd) if os.path.isdir(bd) else []):
+        m = re.fullmatch(r'(\d+)\.bin', f)
+        if m:
+            one(s3_k('banners', int(m.group(1))), os.path.join(bd, f), _bn_meta(int(m.group(1))).get('m'))
+    kd = os.path.join(DATA, 'backups')
+    for uid in (os.listdir(kd) if os.path.isdir(kd) else []):
+        for f in os.listdir(os.path.join(kd, uid)):
+            if f.endswith('.zip') and uid.isdigit():
+                one(s3_k('backups', int(uid), f), os.path.join(kd, uid, f), 'application/zip')
+    print('migrasi S3 selesai:', st, 'hapus lokal' if rm else 'berkas lokal dibiarkan', flush=True)
+
 
 
 def _used(uid):
@@ -1765,6 +1951,46 @@ def _bdir(uid):
     return d
 
 
+def _bk_ls(uid):
+    dr = _bdir(uid)
+    m = {f: os.path.getsize(os.path.join(dr, f)) for f in os.listdir(dr) if f.endswith('.zip')}
+    if s3_on():
+        for f, sz in s3_ls(s3_k('backups', int(uid), '')):
+            if f.endswith('.zip') and '/' not in f:
+                m.setdefault(f, sz)
+    return sorted(m.items(), reverse=True)
+
+
+def _bk_rm(uid, f):
+    fp = os.path.join(_bdir(uid), f)
+    if os.path.isfile(fp):
+        os.remove(fp)
+    s3_rm(s3_k('backups', int(uid), f))
+
+
+def _bk_get(uid, bid):
+    """Path lokal zip backup (diunduh sementara dari S3 bila perlu, dihapus setelah respons). None kalau tidak ada."""
+    if not _bid_ok(bid):
+        return None
+    fp = os.path.join(_bdir(uid), str(bid) + '.zip')
+    if os.path.isfile(fp):
+        return fp
+    if not s3_on():
+        return None
+    from flask import after_this_request
+    _fd, tp = tempfile.mkstemp(prefix='hkabk')
+    os.close(_fd)
+
+    @after_this_request
+    def _cl(resp):
+        try:
+            os.remove(tp)
+        except OSError:
+            pass
+        return resp
+    return tp if s3_dl(s3_k('backups', int(uid), str(bid) + '.zip'), tp) else None
+
+
 def _bid_ok(s):
     return isinstance(s, str) and bool(re.fullmatch(r'\d{9,11}_\d{1,7}', s))
 
@@ -1775,11 +2001,11 @@ def bk_list():
     e = _pro_or(u)
     if e:
         return e
-    dr, out = _bdir(u['id']), []
-    for f in sorted(os.listdir(dr), reverse=True):
+    out = []
+    for f, sz in _bk_ls(u['id']):
         m = re.fullmatch(r'(\d{9,11})_(\d{1,7})\.zip', f)
         if m:
-            out.append({'id': f[:-4], 'ts': int(m.group(1)), 'files': int(m.group(2)), 'size': os.path.getsize(os.path.join(dr, f))})
+            out.append({'id': f[:-4], 'ts': int(m.group(1)), 'files': int(m.group(2)), 'size': sz})
     return jsonify(backups=out, keep=BACKUP_KEEP)
 
 
@@ -1804,8 +2030,10 @@ def bk_make():
             z.writestr('files' + r['path'], r['content'] or '')
         z.writestr('MANIFEST.json', json.dumps({'ts': ts, 'files': n, 'dirs': dirs}))
     os.replace(fp + '.tmp', fp)
-    for f in sorted(x for x in os.listdir(dr) if x.endswith('.zip'))[:-BACKUP_KEEP]:
-        os.remove(os.path.join(dr, f))
+    if s3_on() and s3_up(s3_k('backups', int(uid), os.path.basename(fp)), fp, 'application/zip'):
+        os.remove(fp)
+    for f, _sz in _bk_ls(uid)[BACKUP_KEEP:]:
+        _bk_rm(uid, f)
     return jsonify(ok=True, id='%d_%d' % (ts, n), files=n)
 
 
@@ -1817,8 +2045,8 @@ def bk_restore():
         return e
     uid = u['id']
     bid = (request.get_json(silent=True) or {}).get('id', '')
-    fp = os.path.join(_bdir(uid), str(bid) + '.zip')
-    if not _bid_ok(bid) or not os.path.isfile(fp):
+    fp = _bk_get(uid, bid)
+    if not fp:
         return err('Backup tidak ditemukan', 404)
     now, n = _now(), 0
     with zipfile.ZipFile(fp) as z:
@@ -1850,6 +2078,10 @@ def bk_download():
         return e
     bid = request.args.get('id', '')
     fp = os.path.join(_bdir(u['id']), str(bid) + '.zip')
+    if _bid_ok(bid) and not os.path.isfile(fp) and s3_on():
+        sr = s3_stream(s3_k('backups', int(u['id']), str(bid) + '.zip'), 'application/zip', 'hka-backup-%s.zip' % bid, True)
+        if sr:
+            return sr
     if not _bid_ok(bid) or not os.path.isfile(fp):
         return err('Backup tidak ditemukan', 404)
     return send_file(fp, mimetype='application/zip', as_attachment=True, download_name='hka-backup-%s.zip' % bid)
@@ -1862,9 +2094,8 @@ def bk_delete():
     if e:
         return e
     bid = request.args.get('id', '')
-    fp = os.path.join(_bdir(u['id']), str(bid) + '.zip')
-    if _bid_ok(bid) and os.path.isfile(fp):
-        os.remove(fp)
+    if _bid_ok(bid):
+        _bk_rm(u['id'], str(bid) + '.zip')
     return jsonify(ok=True)
 
 
@@ -1990,8 +2221,14 @@ def bn_put():
     if not _bn_magic(mime, data):
         return err('Isi berkas tidak sesuai formatnya.')
     old = _bn_meta(u['id'])
-    with open(_bn_path(u['id']), 'wb') as f:
-        f.write(data)
+    if s3_on() and s3_put(s3_k('banners', int(u['id'])), data, mime):
+        try:
+            os.remove(_bn_path(u['id']))
+        except OSError:
+            pass
+    else:
+        with open(_bn_path(u['id']), 'wb') as f:
+            f.write(data)
     m = {'m': mime, 'x': old.get('x', 50), 'y': old.get('y', 50), 's': old.get('s', 100), 'ts': _now(), 'size': len(data)}
     _bn_save(u['id'], m)
     return jsonify(banner=m)
@@ -2004,9 +2241,13 @@ def bn_get():
     if e:
         return e
     m, fp = _bn_meta(u['id']), _bn_path(u['id'])
-    if not m.get('m') or not os.path.isfile(fp):
-        return err('Belum ada banner', 404)
-    r = send_file(fp, mimetype=m['m'], conditional=True, max_age=0)
+    r = None
+    if m.get('m') and not os.path.isfile(fp) and s3_on():
+        r = s3_stream(s3_k('banners', int(u['id'])), m['m'])
+    if r is None:
+        if not m.get('m') or not os.path.isfile(fp):
+            return err('Belum ada banner', 404)
+        r = send_file(fp, mimetype=m['m'], conditional=True, max_age=0)
     r.headers['Cache-Control'] = 'private, max-age=0, must-revalidate'
     return r
 
@@ -2040,6 +2281,7 @@ def bn_del():
         os.remove(_bn_path(u['id']))
     except OSError:
         pass
+    s3_rm(s3_k('banners', int(u['id'])))
     _bn_save(u['id'], {})
     return jsonify(ok=True)
 
@@ -2150,6 +2392,8 @@ def blob_put():
     q('INSERT INTO hka_blobs(uid,path,fid,size,mime,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(uid,path) DO UPDATE SET size=excluded.size,mime=excluded.mime,updated=excluded.updated',
       (u['id'], p, fid, off + n, mime, int(time.time())))
     db().commit()
+    if s3_on() and off + n >= total and s3_up(s3_k('blobs', fid), fp, mime) and s3_size(s3_k('blobs', fid)) == off + n:
+        os.remove(fp)
     return jsonify(ok=True, size=off + n)
 
 
@@ -2164,8 +2408,14 @@ def blob_get():
         uid = u['id']
     u = {'id': uid}
     r = q('SELECT fid,mime FROM hka_blobs WHERE uid=? AND path=?', (u['id'], p)).fetchone()
-    fp = _bp(u['id'], r['fid']) if r else ''
-    if not r or not os.path.exists(fp):
+    if not r:
+        return err('Tidak ada', 404)
+    fp = _bp(u['id'], r['fid'])
+    if not os.path.exists(fp) and s3_on():
+        sr = s3_stream(s3_k('blobs', r['fid']), r['mime'], os.path.basename(p), request.args.get('dl') == '1')
+        if sr:
+            return sr
+    if not os.path.exists(fp):
         return err('Tidak ada', 404)
     return send_file(fp, mimetype=r['mime'], conditional=True, as_attachment=request.args.get('dl') == '1', download_name=os.path.basename(p))
 
@@ -2178,6 +2428,7 @@ def _rm_prefix(uid, p):
                 os.remove(_bp(uid, r['fid']))
             except OSError:
                 pass
+            s3_rm(s3_k('blobs', r['fid']))
             q('DELETE FROM hka_blobs WHERE uid=? AND path=?', (uid, r['path']))
     for t in ('hka_files', 'hka_dirs'):
         for r in q('SELECT path FROM ' + t + ' WHERE uid=? AND path LIKE ?', (uid, p + '%')).fetchall():
@@ -2257,6 +2508,14 @@ try:
 except Exception:
     ec = None
 MFA_REQ = os.environ.get('HKA_MFA_REQUIRED', '1') != '0'
+# fitur yang baru terbuka kalau 2FA akun aktif (ai, terminal, roblox). Kosongkan env untuk mematikan.
+MFA_FEAT = {x.strip().lower() for x in os.environ.get('HKA_MFA_FEATURES', 'ai,terminal,roblox').split(',') if x.strip()}
+
+
+def _feat_block(u, feat):
+    if feat in MFA_FEAT and not u['totp_on']:
+        return jsonify(error='Aktifkan 2FA dulu untuk memakai fitur ini', need2fa=True, feature=feat), 403
+    return None
 TOKEN_TTL_S = max(1, int(os.environ.get('HKA_TOKEN_DAYS', 7))) * 86400
 
 
@@ -3101,6 +3360,16 @@ def create_app():
     app = Flask(__name__)
     app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
     app.register_blueprint(bp)
+    if any((S3_ENDPOINT, S3_BUCKET, S3_KEY, S3_SECRET)) and not s3_on():
+        print('PERINGATAN: HKA_S3_* belum lengkap, memakai disk lokal', flush=True)
+    if s3_on() and os.environ.get('HKA_S3_MIGRATE') == '1':
+        def _mig():
+            with app.app_context():
+                try:
+                    s3_migrate()
+                except Exception as _e:
+                    print('migrasi S3 gagal:', _e, flush=True)
+        threading.Thread(target=_mig, daemon=True).start()
     app.add_url_rule('/', 'root', page)
     def _pg(**_k):
         return page()
