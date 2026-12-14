@@ -7,7 +7,7 @@
 const D = document;
 const RM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
 const DEF = {price: 25000, days: 30, free: {ai: 200, quota: 100034150, exp: 3}, pro: {ai: 1000, quota: 1073741824}};
-let root = null, shown = false, pushed = false, st = {}, first = true, pl = null, plT = 0, lastFocus = null;
+let seg = 'me', root = null, shown = false, pushed = false, st = {}, first = true, pl = null, plT = 0, lastFocus = null;
 
 const C = () => { try { return window.hkTierCtx && window.hkTierCtx(); } catch (e) { return null; } };
 const isT = () => /^\/tier\/?$/.test(location.pathname);
@@ -34,9 +34,11 @@ const IP = {
   hist: 'M4 10a6 6 0 1 0 2-4.5M4 3v4h4M10 6v4l3 2',
   code: 'M7 6l-4 4 4 4M13 6l4 4-4 4M11 4l-2 12',
   close: 'M5 5l10 10M15 5L5 15',
+  spark: 'M10 1.5l2 6.5 6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2z',
+  clock: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 6.5V10l2.5 1.5',
   bank: 'M2 8l8-5 8 5M4 8v7M8 8v7M12 8v7M16 8v7M2 17h16'
 };
-const ic = k => '<svg class="kt-svg" viewBox="0 0 20 20" aria-hidden="true"><path d="' + IP[k] + '"/></svg>';
+const ic = (k, x) => '<svg class="kt-svg' + (x ? ' ' + x : '') + '" viewBox="0 0 20 20" aria-hidden="true"><path d="' + IP[k] + '"/></svg>';
 
 function plans(c) {
   const T = (c && c.TIER) || {}, t = T.plans || pl || DEF;
@@ -70,13 +72,19 @@ function build() {
     if (k === 'back' || k === 'no') close();
     else if (k === 'login') { close(); if (c) c.login(); }
     else if (k === 'pay' && c) c.pay(b);
+    else if (k === 'seg') {
+      seg = b.dataset.v;
+      const g = root.querySelector('.kt-seg');
+      if (g) { g.dataset.v = seg; g.querySelectorAll('.kt-sb').forEach(x => x.classList.toggle('kt-a', x === b)); }
+      setTimeout(() => { first = false; render(true); }, 170);
+    }
   });
 }
 
-const row = (i, k, t, d) =>
-  '<div class="kt-row" style="--i:' + i + '"><span class="kt-ic">' + ic(k) + '</span><span class="kt-tx"><span class="kt-rt">' + t + '</span>' + (d ? '<span class="kt-rd">' + d + '</span>' : '') + '</span></div>';
+const row = (i, k, t) =>
+  '<div class="kt-row" style="--i:' + i + '"><span class="kt-ic">' + ic(k) + '</span><span class="kt-rt">' + t + '</span></div>';
 
-function render() {
+function render(fade) {
   const c = C();
   if (!c || !root) return;
   if (!(c.TIER && c.TIER.plans) && !pl && !plT && window.HKA && window.HKA.api) {
@@ -101,29 +109,64 @@ function render() {
 
   let n = 0;
   const pr = [
-    row(n++, 'chat', num(p.pro.ai) + ' pesan AI per minggu', 'Free: ' + num(p.free.ai) + ' pesan'),
-    row(n++, 'models', 'HKA Code (Kilo), GitHub Copilot, Kilo Code, AI kustom'),
-    row(n++, 'agent', 'Mode Agent', 'Bekerja langsung di berkas proyek'),
-    row(n++, 'queue', 'Antrean prioritas'),
-    row(n++, 'sliders', 'Pengaturan AI lanjutan'),
+    row(n++, 'chat', num(p.pro.ai) + ' pesan AI per minggu (Free: ' + num(p.free.ai) + ')'),
+    row(n++, 'models', 'HKA Code (Kilo), GitHub Copilot, Kilo Code, dan AI kustom'),
+    row(n++, 'agent', 'Mode Agent: bekerja langsung di berkas proyek'),
+    row(n++, 'queue', 'Priority Queue: antrean AI didahulukan'),
+    row(n++, 'sliders', 'Pengaturan AI lanjutan: temperature, effort, maks token'),
     row(n++, 'perm', 'Izin agent: Bebas, Tanya, Blokir'),
     row(n++, 'banner', 'Banner akun: gambar, GIF, atau video'),
     row(n++, 'folders', 'Banyak proyek'),
-    row(n++, 'exp', 'Export proyek tanpa batas', 'Free: ' + p.free.exp + ' kali per bulan'),
-    row(n++, 'disk', 'Penyimpanan ' + fb(p.pro.quota), 'Free: ' + fb(p.free.quota)),
+    row(n++, 'exp', 'Export proyek tanpa batas (Free: ' + p.free.exp + ' kali per bulan)'),
+    row(n++, 'disk', 'Penyimpanan ' + fb(p.pro.quota) + ' (Free: ' + fb(p.free.quota) + ')'),
     row(n++, 'hist', 'Backup dan riwayat versi'),
-    row(n++, 'code', 'Code review, debugging, refactoring, analisis keamanan AI'),
-    row(n++, 'help', 'Bantuan prioritas')
+    row(n++, 'code', 'Code review, debugging, refactoring, dan analisis keamanan AI'),
+    row(n++, 'help', 'Bantuan prioritas: laporan ditangani lebih dulu')
   ].join('');
   let m = 0;
   const fr = [
-    row(m++, 'chat', num(p.free.ai) + ' pesan AI per minggu', 'Reset Senin 00.00 WIB'),
+    row(m++, 'chat', num(p.free.ai) + ' pesan AI per minggu'),
     row(m++, 'models', 'OpenAI, Claude, Gemini, DeepSeek, Qwen'),
     row(m++, 'agent', 'Mode asisten (chat)'),
     row(m++, 'disk', 'Penyimpanan ' + fb(p.free.quota)),
     row(m++, 'exp', 'Export proyek ' + p.free.exp + ' kali per bulan'),
     row(m++, 'help', 'Bantuan dengan antrean biasa')
   ].join('');
+
+  const proCard =
+    '<div class="kt-card kt-pro" style="--c:0">'
+    +   '<div class="kt-name"><span class="kt-nm">Pro</span>'
+    +     '<span class="kt-badge">' + ic('clock', 'kt-sm') + (pro ? 'Aktif' : ended ? 'Habis' : p.days + ' hari') + '</span></div>'
+    +   '<div class="kt-sub">Semua AI dan alat developer</div>'
+    +   '<div class="kt-desc">' + (pro ? 'Aktif sampai ' + (T.until ? c.tDate(T.until) : 'selamanya') + '. ' : ended ? 'Habis pada ' + c.tDate(T.until) + '. ' : '') + 'Semua model, Mode Agent, banner, banyak proyek, dan penyimpanan ' + fb(p.pro.quota) + '.</div>'
+    +   '<button class="kt-btn kt-main" id="hkPay" data-t="' + (user ? 'pay' : 'login') + '">' + ic('spark', 'kt-fill kt-sm') + '<span>' + cta + '</span></button>'
+    +   '<div class="kt-err" id="hkErr" role="alert" hidden></div>'
+    +   (st.opt && st.opt.no ? '<button class="kt-link" data-t="no">' + esc(st.opt.no) + '</button>' : '')
+    +   '<div class="kt-price"><span class="kt-rp">Rp</span><span class="kt-big" id="hkTierP">' + num(p.price) + '</span><span class="kt-per">/ ' + p.days + ' hari</span></div>'
+    +   (pro ? meter : '')
+    +   '<div class="kt-list">' + pr + '</div>'
+    +   '<div class="kt-soon">Segera: sesi terminal tambahan, background tasks, sinkronisasi tambahan.</div>'
+    +   '<div class="kt-pay"><span class="kt-pl">Metode pembayaran</span><span class="kt-chips">' + chip('qris', 'QRIS') + chip('gopay', 'GoPay') + chip('dana', 'DANA') + bank + '</span></div>'
+    +   '<div class="kt-fine"><u>Dibayar lewat Midtrans.</u> Perpanjang kapan saja, sisa masa aktif ditambah ' + p.days + ' hari. Tanpa langganan otomatis.</div>'
+    + '</div>';
+  const freeCard =
+    '<div class="kt-card kt-free" style="--c:1">'
+    +   '<div class="kt-name"><span class="kt-nm">Free</span></div>'
+    +   '<div class="kt-sub">Coba HKA</div>'
+    +   '<div class="kt-desc">Aktif otomatis untuk semua akun. Saat Pro habis, akun kembali ke paket ini.</div>'
+    +   '<button class="kt-btn kt-ghost" disabled>' + (pro ? 'Aktif lagi saat Pro habis' : 'Paket Anda saat ini') + '</button>'
+    +   '<div class="kt-price"><span class="kt-rp">Rp</span><span class="kt-big">0</span><span class="kt-per">/ bulan</span></div>'
+    +   (!pro ? meter : '')
+    +   '<div class="kt-list">' + fr + '</div>'
+    +   '<div class="kt-fine">Batas pesan AI mingguan berlaku untuk mencegah penyalahgunaan.</div>'
+    + '</div>';
+  const timCard =
+    '<div class="kt-card kt-tim" style="--c:0">'
+    +   '<div class="kt-name"><span class="kt-nm">Tim</span><span class="kt-badge">' + ic('clock', 'kt-sm') + 'Segera</span></div>'
+    +   '<div class="kt-sub">Untuk banyak akun dalam satu tim</div>'
+    +   '<div class="kt-desc">Paket tim belum tersedia. Untuk sekarang, pakai Pro pribadi.</div>'
+    +   '<button class="kt-btn kt-ghost" disabled>Segera hadir</button>'
+    + '</div>';
 
   const sc0 = root.querySelector('.kt-scroll'), y0 = sc0 ? sc0.scrollTop : 0;
   root.classList.toggle('kt-anim', first);
@@ -134,33 +177,11 @@ function render() {
     +   '<button class="kt-x" data-t="back" aria-label="Tutup">' + ic('close') + '</button></div></div>'
     + '<div class="kt-wrap">'
     + (st.why ? '<div class="kt-note" role="status">' + esc(st.why) + '</div>' : '')
-    + '<div class="kt-cards">'
-    + '<div class="kt-card kt-pro" style="--c:0">'
-    +   '<div class="kt-name"><span class="kt-nm">Pro</span>'
-    +     (pro ? '<span class="kt-st">Aktif sampai ' + (T.until ? c.tDate(T.until) : 'selamanya') + '</span>' : ended ? '<span class="kt-st kt-off">Habis ' + c.tDate(T.until) + '</span>' : '')
-    +   '</div>'
-    +   '<div class="kt-sub">Semua AI dan alat developer</div>'
-    +   '<div class="kt-desc">Semua model, Mode Agent, banner, banyak proyek, dan penyimpanan ' + fb(p.pro.quota) + '.</div>'
-    +   '<button class="kt-btn kt-main" id="hkPay" data-t="' + (user ? 'pay' : 'login') + '">' + cta + '</button>'
-    +   '<div class="kt-err" id="hkErr" role="alert" hidden></div>'
-    +   (st.opt && st.opt.no ? '<button class="kt-link" data-t="no">' + esc(st.opt.no) + '</button>' : '')
-    +   '<div class="kt-price"><span class="kt-big" id="hkTierP">' + idr(p.price) + '</span><span class="kt-per">/ ' + p.days + ' hari</span></div>'
-    +   (pro ? meter : '')
-    +   '<div class="kt-list">' + pr + '</div>'
-    +   '<div class="kt-soon">Segera: sesi terminal tambahan, background tasks, sinkronisasi tambahan.</div>'
-    +   '<div class="kt-pay"><span class="kt-pl">Metode pembayaran</span><span class="kt-chips">' + chip('qris', 'QRIS') + chip('gopay', 'GoPay') + chip('dana', 'DANA') + bank + '</span></div>'
-    +   '<div class="kt-fine">Dibayar lewat Midtrans. Perpanjang kapan saja, sisa masa aktif ditambah ' + p.days + ' hari. Tanpa langganan otomatis.</div>'
-    + '</div>'
-    + '<div class="kt-card kt-free" style="--c:1">'
-    +   '<div class="kt-name"><span class="kt-nm">Free</span>' + (!pro ? '<span class="kt-st">Paket kamu</span>' : '') + '</div>'
-    +   '<div class="kt-sub">Coba HKA</div>'
-    +   '<div class="kt-desc">Aktif otomatis untuk semua akun. Saat Pro habis, akun kembali ke paket ini.</div>'
-    +   '<button class="kt-btn kt-ghost" disabled>' + (pro ? 'Aktif lagi saat Pro habis' : 'Paket Anda saat ini') + '</button>'
-    +   '<div class="kt-price"><span class="kt-big">Rp0</span><span class="kt-per">/ bulan</span></div>'
-    +   (!pro ? meter : '')
-    +   '<div class="kt-list">' + fr + '</div>'
-    + '</div>'
-    + '</div></div></div>';
+    + '<div class="kt-seg" data-v="' + seg + '" role="tablist"><span class="kt-pill"></span>'
+    +   '<button class="kt-sb' + (seg === 'me' ? ' kt-a' : '') + '" data-t="seg" data-v="me" role="tab">Pribadi</button>'
+    +   '<button class="kt-sb' + (seg === 'tim' ? ' kt-a' : '') + '" data-t="seg" data-v="tim" role="tab">Tim</button></div>'
+    + '<div class="kt-cards' + (fade === true ? ' kt-fade' : '') + '">' + (seg === 'tim' ? timCard : proCard + freeCard) + '</div>'
+    + '</div></div>';
   const sc1 = root.querySelector('.kt-scroll');
   if (sc1 && y0) sc1.scrollTop = y0;
 
@@ -174,8 +195,8 @@ function countUp(to) {
   const t0 = performance.now(), dur = 650;
   (function f(t) {
     const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-    el.textContent = idr(Math.round(to * e));
-    if (k < 1) requestAnimationFrame(f); else el.textContent = idr(to);
+    el.textContent = num(Math.round(to * e));
+    if (k < 1) requestAnimationFrame(f); else el.textContent = num(to);
   })(t0);
 }
 
@@ -184,6 +205,7 @@ function open(o, quiet) {
   build();
   lastFocus = D.activeElement;
   first = true;
+  seg = 'me';
   shown = true;
   render();
   if (!quiet && !isT()) { try { history.pushState({hkTier: 1}, '', '/tier/'); pushed = true; } catch (e) { pushed = false; } } else if (!quiet) pushed = false;
@@ -278,7 +300,7 @@ visibility:hidden;opacity:0;transform:translateY(18px);transition:transform .34s
 #hkTier .kt-desc{display:block;margin-top:6px;font-size:13.5px;line-height:1.5;color:var(--mu)}
 #hkTier .kt-btn{display:block;width:100%;min-height:46px;margin-top:16px;padding:11px 14px;border:0;border-radius:999px;font:inherit;font-size:15px;font-weight:700;text-align:center;cursor:pointer;transition:transform .12s ease,box-shadow .2s,opacity .15s}
 #hkTier .kt-btn:active:not(:disabled){transform:scale(.985)}
-#hkTier .kt-main{background:var(--ac);color:#fff;box-shadow:0 8px 16px -8px rgba(0,0,0,.45)}
+#hkTier .kt-main{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--ac);color:#fff;box-shadow:0 8px 16px -8px rgba(0,0,0,.45)}
 #hkTier .kt-main:disabled{opacity:.6;cursor:wait}
 #hkTier .kt-ghost{background:var(--sf);color:var(--mu);box-shadow:var(--inset);cursor:default;font-weight:600}
 #hkTier .kt-btn.ld::after{content:"";display:inline-block;width:13px;height:13px;margin-left:8px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;vertical-align:-2px;animation:ktSpin .8s linear infinite}
@@ -286,28 +308,38 @@ visibility:hidden;opacity:0;transform:translateY(18px);transition:transform .34s
 #hkTier .kt-err{display:block;margin-top:10px;padding:9px 12px;border:1px solid var(--ac);border-radius:12px;font-size:13px;line-height:1.4;color:var(--ac)}
 #hkTier .kt-err[hidden]{display:none}
 #hkTier .kt-link{display:block;margin:10px auto 0;padding:6px 10px;border:0;background:none;color:var(--mu);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer}
-#hkTier .kt-price{display:flex;align-items:baseline;gap:7px;margin-top:20px}
-#hkTier .kt-big{display:block;font-size:32px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--tx)}
+#hkTier .kt-price{display:flex;align-items:baseline;gap:6px;margin-top:20px}
+#hkTier .kt-rp{display:block;font-size:15px;font-weight:600;color:var(--mu);margin-right:-2px}
+#hkTier .kt-big{display:block;font-size:34px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--tx)}
 #hkTier .kt-per{display:block;font-size:13.5px;color:var(--mu)}
 #hkTier .kt-meter{display:block;height:8px;margin-top:16px;border-radius:4px;background:var(--sf);box-shadow:var(--inset);overflow:hidden}
 #hkTier .kt-meter span{display:block;height:100%;border-radius:4px;background:var(--ac);transform-origin:left;animation:ktGrow .7s .3s cubic-bezier(.2,.8,.2,1) backwards}
 @keyframes ktGrow{from{transform:scaleX(0)}}
 #hkTier .kt-use{display:block;margin-top:7px;font-size:12.5px;color:var(--mu)}
-#hkTier .kt-list{display:grid;gap:14px;margin-top:22px;padding-top:20px;border-top:1px solid var(--ln)}
-#hkTier .kt-row{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center}
+#hkTier .kt-list{display:grid;gap:16px;margin-top:22px;padding-top:20px;border-top:1px solid var(--ln)}
+#hkTier .kt-row{display:grid;grid-template-columns:26px 1fr;gap:14px;align-items:start}
 #hkTier.kt-on.kt-anim .kt-row{animation:ktUp .42s cubic-bezier(.2,.8,.2,1) backwards;animation-delay:calc(var(--i) * 28ms + 200ms)}
-#hkTier .kt-ic{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--sf);box-shadow:var(--raise-s);color:var(--mu)}
+#hkTier .kt-ic{display:grid;place-items:center;width:26px;height:24px;color:var(--mu)}
+#hkTier .kt-ic .kt-svg{width:22px;height:22px}
 #hkTier .kt-pro .kt-ic{color:var(--ac)}
-#hkTier .kt-tx{display:block}
-#hkTier .kt-rt{display:block;font-size:14.5px;line-height:1.35;font-weight:500}
-#hkTier .kt-rd{display:block;margin-top:1px;font-size:12.5px;line-height:1.35;color:var(--mu)}
+#hkTier .kt-rt{display:block;font-size:15px;line-height:1.4;font-weight:500}
 #hkTier .kt-soon{display:block;margin-top:18px;font-size:12.5px;line-height:1.45;color:var(--mu)}
 #hkTier .kt-pay{display:block;margin-top:18px;padding-top:18px;border-top:1px solid var(--ln)}
 #hkTier .kt-pl{display:block;margin-bottom:9px;font-size:12.5px;font-weight:700;color:var(--mu)}
 #hkTier .kt-chips{display:flex;flex-wrap:wrap;gap:8px}
 #hkTier .kt-chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 11px;border-radius:10px;background:#fff;color:#1b1b22;font-size:12.5px;font-weight:700;box-shadow:var(--raise-s)}
 #hkTier .kt-pi{display:block;width:auto;height:15px;max-width:34px;object-fit:contain}
-#hkTier .kt-fine{display:block;margin-top:14px;font-size:12.5px;line-height:1.5;color:var(--mu)}
+#hkTier .kt-fine{display:block;margin-top:16px;font-size:12.5px;line-height:1.5;color:var(--mu)}
+#hkTier .kt-svg.kt-fill{fill:currentColor;stroke:none}
+#hkTier .kt-badge{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(225,29,72,.14);color:var(--ac);font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+/* toggle Pribadi / Tim: lintasan cekung, penanda timbul yang bergeser */
+#hkTier .kt-seg{position:relative;display:flex;width:max-content;margin:2px auto 18px;padding:5px;border-radius:999px;background:var(--sf);box-shadow:var(--inset)}
+#hkTier .kt-pill{position:absolute;top:5px;left:5px;width:calc(50% - 5px);height:38px;border-radius:999px;background:var(--sf);box-shadow:var(--raise-s);transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+#hkTier .kt-seg[data-v=tim] .kt-pill{transform:translateX(100%)}
+#hkTier .kt-sb{position:relative;z-index:1;min-width:112px;height:38px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--mu);font:inherit;font-size:14.5px;font-weight:600;cursor:pointer;transition:color .2s}
+#hkTier .kt-sb.kt-a{color:var(--tx)}
+#hkTier .kt-cards.kt-fade{animation:ktFade .28s ease both}
+@keyframes ktFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 /* tablet */
 @media(min-width:620px){#hkTier .kt-wrap{max-width:520px;padding-top:22px}}
 /* desktop: dua kolom, kartu Free menempel saat scroll */
