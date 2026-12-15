@@ -1,4 +1,4 @@
-"""Isi dokumen resmi HKA Fragment. Disusun dari audit kode sumber (hka_server.py, HkaFragment.html, hka_host.py).
+"""Isi dokumen resmi HKA Fragment. Disusun dari audit kode sumber (hka_server.py, HkaFragment.html, hka-app.js, hka-roblox.js, hka-media.js, hka-tier.js, hka-donate.js).
 
 Format: markdown ringan (lihat hka_legal.render). Token {ENTITY}, {EMAIL}, dll. diisi dari env; bila kosong tampil sebagai penanda.
 Hal yang tidak dapat dibuktikan dari kode sengaja tidak diklaim.
@@ -6,15 +6,20 @@ Hal yang tidak dapat dibuktikan dari kode sengaja tidak diklaim.
 
 DOCS_BODY = r"""
 ## Pengenalan
-HKA Fragment adalah editor kode dan terminal berbasis browser dalam satu halaman. Berkas dapat disimpan di perangkat tanpa akun, atau disimpan di server HKA bila kamu masuk dengan akun. Aplikasi juga menyediakan Asisten AI yang memakai API key milikmu sendiri.
-Dokumentasi ini disusun dari kode sumber HKA Fragment versi 0.2 (sesuai layar Pengaturan, bagian Tentang). Fitur yang dijelaskan adalah fitur yang ada di kode sumber pada tanggal pembaruan di atas.
-> Beberapa fitur hanya tersedia bila pengelola server mengaktifkan dan mengonfigurasinya: Masuk dengan akun (Firebase), trial GPT-6.2 Sol, Host (terminal server), dan GitHub Copilot. Bila fitur tersebut belum aktif, aplikasi menampilkan pesan kesalahan yang menjelaskan penyebabnya.
+HKA Fragment adalah editor kode dan terminal berbasis browser dalam satu halaman. Berkas dapat disimpan di perangkat tanpa akun, atau disimpan di server HKA bila kamu masuk dengan akun. Aplikasi juga menyediakan Asisten AI, mode Roblox yang menjalankan skrip Luau di browser, dan paket Free atau Pro.
+Dokumentasi ini disusun dari kode sumber HKA Fragment versi 0.3 (sesuai layar Pengaturan, bagian Tentang). Fitur yang dijelaskan adalah fitur yang ada di kode sumber pada tanggal pembaruan di atas.
+> Beberapa fitur hanya tersedia bila pengelola server mengaktifkan dan mengonfigurasinya: masuk dengan akun (Firebase dan Discord), pengiriman email, passkey, pembayaran Pro (Midtrans), trial GPT-6.2 Sol, HKA Code, Host (terminal server), dan GitHub Copilot. Bila fitur tersebut belum aktif, aplikasi menampilkan pesan kesalahan yang menjelaskan penyebabnya.
 ### Kemampuan utama
 - Editor kode dengan banyak tab, pencarian di berkas dan di semua berkas, loncat ke baris, dan pemeriksaan kode.
+- 421 jenis berkas dalam 20 kategori, masing-masing dengan ikon dan label sendiri.
 - Menjalankan berkas langsung di browser: pratinjau HTML, JavaScript, dan Python (lewat Pyodide).
+- Mode Roblox: interpreter Luau, Explorer, Output, dan viewport 3D tanpa Roblox Studio.
 - Terminal di browser untuk perintah terkontrol.
 - Penyimpanan lokal di browser, penyimpanan akun di server, impor dan ekspor ZIP.
-- Asisten AI dengan beberapa penyedia, mode Agent yang dapat membaca dan mengubah berkas, serta persona dan memori.
+- Asisten AI dengan 13 pilihan penyedia, 7 identitas agent, mode Agent yang dapat membaca dan mengubah berkas, serta persona dan memori.
+- Lampiran gambar, video, audio, PDF, dan ZIP untuk AI.
+- Keamanan akun: 2FA (TOTP), kode pemulihan, passkey, dan daftar perangkat.
+- Paket Free dan Pro, riwayat versi, backup, dan banner akun untuk Pro.
 - Antarmuka dalam Bahasa Indonesia, English, Español, dan 日本語.
 
 ## Memulai
@@ -24,7 +29,8 @@ Buka aplikasi di browser. Kamu tidak perlu masuk untuk mulai menulis kode. Layar
 - **Terbaru**: daftar berkas yang baru dibuka.
 - **Uji berkas besar**: membuat berkas log 100.000 baris untuk menguji kelancaran scroll dan edit.
 - **Buka terminal** dan **Buka asisten**.
-Navigasi utama ada di bilah bawah: **Beranda**, **Editor**, **Cari**, **Terminal**, dan **Pengaturan**.
+Navigasi utama berisi **Beranda**, **Editor**, **Cari**, **Terminal**, **Tier**, **Roblox**, **Donasi**, dan **Pengaturan**.
+Aplikasi juga membuka halaman langsung dari alamat; daftar alamatnya ada di bagian [Alamat halaman](#alamat-halaman).
 
 ## Registrasi dan login
 ### Registrasi
@@ -33,18 +39,57 @@ Setelah daftar, layar **Profil** meminta nama, username, dan kata sandi; tombol 
 ### Login
 - Lewat penyedia sosial yang sama dengan saat mendaftar.
 - Lewat username atau email dan kata sandi, setelah kata sandi dibuat.
+- Lewat passkey, bila kamu sudah mendaftarkannya (lihat [Keamanan akun](#keamanan-akun)).
+- **Lupa kata sandi**: server mengirim kode sekali pakai ke emailmu, lalu kamu membuat kata sandi baru. Ini hanya berjalan bila pengelola sudah mengatur pengiriman email.
 - **Lanjut tanpa masuk** memakai aplikasi dalam mode tamu: berkas hanya ada di browser ini dan fitur AI tidak tersedia.
+Bila 2FA akunmu aktif, setelah langkah di atas aplikasi meminta kode dari aplikasi autentikator, kode pemulihan, atau passkey. Langkah ini harus selesai dalam 5 menit; lewat dari itu kamu perlu masuk ulang.
 ### Sesi
-Setelah login, server memberi token sesi yang berlaku 30 hari dan disimpan di penyimpanan lokal browser. Tombol **Keluar** menghapus token dari perangkat. Percobaan login dan pendaftaran dibatasi 20 kali per 5 menit per alamat IP.
+Setelah login, server memberi token sesi dan menyimpannya di penyimpanan lokal browser. Masa berlaku bawaan 7 hari (pengelola dapat mengubah lewat `HKA_TOKEN_DAYS`). Bila server menilai login berisiko tinggi, token yang diterbitkan hanya berlaku 24 jam. Tombol **Keluar** menghapus token dari perangkat. Percobaan login yang gagal dibatasi; bila terlalu banyak, aplikasi menampilkan waktu tunggu.
 Bila kamu masuk dengan penyedia berbeda memakai email yang sama dan terverifikasi (termasuk Discord), akun dapat dihubungkan ke akun HKA yang sudah ada.
+
+## Keamanan akun
+Buka **Pengaturan**, lalu tekan **Keamanan akun (2FA, passkey)**. Halaman ini juga bisa dibuka langsung lewat `/settings/security`.
+- **2FA (TOTP)**: aktifkan dengan memindai kode di aplikasi autentikator lalu memasukkan kode enam angka untuk konfirmasi. Secara bawaan server mewajibkan 2FA untuk semua akun (`HKA_MFA_REQUIRED`).
+- **Fitur yang menunggu 2FA**: Asisten AI, Terminal, dan Roblox baru terbuka setelah 2FA aktif. Bila belum, server menjawab "Aktifkan 2FA dulu". Daftar fitur ini diatur lewat `HKA_MFA_FEATURES`.
+- **Kode pemulihan**: 10 kode sekali pakai, tiap kode 10 karakter. Server hanya menyimpan hash-nya, jadi simpan kodenya sendiri. Kode dapat dibuat ulang dari halaman ini.
+- **Passkey**: maksimal 5 per akun. Hanya passkey ES256 yang didukung dan harus diverifikasi dengan biometrik atau PIN. Fitur ini butuh paket `cryptography` di server.
+- **Perangkat**: setiap login tercatat per perangkat. Kamu dapat mencabut perangkat dari halaman Keamanan akun.
+- **Penilaian risiko**: server menilai login dari perangkat baru, jaringan yang belum pernah dipakai, dan percobaan gagal belakangan ini. Login berisiko tinggi mendapat sesi 24 jam.
+- **Email notifikasi**: bila pengiriman email aktif, server dapat mengirim peringatan login dari perangkat baru. Pengiriman dibatasi per jam, per hari, dan per bulan (`HKA_MAIL_HOURLY`, `HKA_MAIL_DAILY`, `HKA_MAIL_MONTHLY`).
+>! Kode pemulihan adalah jalan terakhir bila aplikasi autentikatormu hilang. Pengelola tidak dapat membacanya. Penjelasan teknis ada di [Kebijakan Keamanan](/security).
 
 ## Pengelolaan akun
 Buka **Pengaturan**, bagian **Akun**.
 - **Nama tampilan**: maksimal 60 karakter.
 - **Foto profil**: gambar JPEG, PNG, atau WebP dengan ukuran data maksimal 150.000 karakter. Tombol **Hapus** menghapus foto.
 - **Username**: 3 sampai 20 karakter, hanya huruf kecil, angka, titik, dan garis bawah, dan harus unik.
-- **Kata sandi**: minimal 8 karakter dan memuat angka, huruf besar, huruf kecil, dan karakter spesial; aplikasi menampilkan meter persyaratan. Disimpan sebagai hasil hash (lihat [Kebijakan Keamanan](/security)).
+- **Email**: mengganti email butuh kode 2FA dan kode yang dikirim ke email baru. Email yang sudah dipakai akun lain ditolak.
+- **Kata sandi**: minimal 8 karakter dan memuat angka, huruf besar, huruf kecil, dan karakter spesial. Meter kekuatan menilai panjang, ragam karakter, pengulangan, deretan tombol berdekatan seperti `qwer`, dan kata umum, termasuk yang disamarkan dengan `@` atau `0`. Setiap kolom kata sandi punya tombol lihat dan sembunyikan. Mengganti kata sandi dibatasi 5 percobaan per 15 menit. Kata sandi disimpan sebagai hasil hash (lihat [Kebijakan Keamanan](/security)).
+- **Banner akun** (khusus Pro): gambar JPEG, PNG, WebP, GIF, atau video WebM dan MP4. Ukuran maksimum bawaan 6 MB (`HKA_BANNER_MAX_MB`). Posisinya dapat digeser dan banner dapat dihapus.
 >! Saat ini aplikasi belum menyediakan fitur hapus akun mandiri. Permintaan penghapusan akun diajukan ke {EMAIL_PRIVACY}. Lihat [Ketentuan Penggunaan](/terms) dan [Kebijakan Privasi](/privacy).
+
+## Paket Free dan Pro
+Halaman paket dibuka dari tombol **Tier** di navigasi, dari **Pengaturan**, atau lewat `/settings/tier`. Angka di bawah adalah nilai bawaan server dan dapat diubah pengelola.
+| | Free | Pro |
+|---|---|---|
+| Pesan AI per minggu | 200 | 1.000 |
+| Penyimpanan akun | sekitar 100 MB | 1 GiB |
+| Ekspor proyek | 3 per bulan | Tanpa batas |
+| Penyedia AI lewat server HKA | ChatGPT, Claude, Gemini, DeepSeek, Qwen | Semua penyedia, termasuk GitHub Copilot |
+| Parameter lanjutan AI | Dibuang oleh server | Diteruskan apa adanya |
+| Token keluaran maksimum | 8.192 | Sesuai permintaan |
+| Antrean AI | Setelah Pro | Didahulukan |
+| Riwayat versi dan backup | Tidak ada | Ada |
+| Banner akun | Tidak ada | Ada |
+| Dukungan | Biasa | Didahulukan |
+Jatah pesan AI dihitung per minggu dan direset Senin pukul 00.00 WIB. Satu pesan dihitung sekali walau diulang dengan ID pesan yang sama. Parameter lanjutan yang dibuang di Free mencakup temperature, top_p, top_k, penalti, seed, dan pengaturan reasoning.
+Harga bawaan Pro Rp25.000 untuk 30 hari (`HKA_PRO_PRICE` dan `HKA_PRO_DAYS`). Pembayaran lewat Midtrans Snap dan hanya aktif bila pengelola mengisi `MIDTRANS_SERVER_KEY`; metode yang tampil mengikuti `MIDTRANS_PAYMENTS`. Membuat transaksi dibatasi 8 kali per jam. Status Pro menampilkan tanggal aktif sampai. Akun administrator tampil sebagai Pro tanpa batas waktu.
+### Riwayat versi (Pro)
+Server menyimpan snapshot berkas teks dengan jeda minimal 120 detik antar snapshot, hingga 30 versi per berkas dan 100 MB total riwayat per akun. Kamu dapat melihat daftar versi dan memulihkan salah satunya.
+### Backup (Pro)
+Backup menyimpan berkas teks dan folder proyek sebagai ZIP di server. Server menyimpan 5 backup terbaru dengan batas 200 MB teks per backup. Kamu dapat membuat, memulihkan, mengunduh, dan menghapus backup. Membuat backup dibatasi 6 kali per jam.
+### Dukungan
+Laporan masalah dikirim dari aplikasi, maksimal 5 per jam. Laporan dari akun Pro ditangani lebih dulu.
 
 ## Berkas dan proyek
 HKA Fragment tidak memiliki entitas "proyek" terpisah. Proyek dibuat dari folder dan berkas di ruang kerja yang berada di jalur `/home/user/`.
@@ -52,54 +97,125 @@ HKA Fragment tidak memiliki entitas "proyek" terpisah. Proyek dibuat dari folder
 - **Tarik berkas** atau unggah dari perangkat; **Impor folder (tanpa sinkron)** memasukkan folder tanpa mengirimnya ke server.
 - **Ganti nama**, **Duplikat**, **Hapus berkas**, dan **Hapus dari riwayat** tersedia di menu berkas.
 - **Simpan otomatis ke disk** (bila browser mendukung akses disk) menulis perubahan ke berkas di perangkatmu.
-- **Ekspor semua berkas** mengunduh seluruh berkas sebagai ZIP.
+- **Ekspor semua berkas** mengunduh seluruh berkas sebagai ZIP. Di paket Free, ekspor dibatasi 3 kali per bulan.
+### ZIP
+Mengekstrak ZIP hanya untuk akun yang sudah masuk. Berkas teks kecil disimpan langsung, sedangkan berkas besar dan biner dialirkan ke penyimpanan akun. Ekstraksi memakai beberapa pekerja sekaligus. Tanpa akun, impor hanya menerima berkas teks; bila tidak ada berkas teks, aplikasi memberi tahu bahwa gambar dan video butuh akun.
 ### Penyimpanan
 - Tanpa login, berkas tersimpan di browser ini. **Hapus semua data lokal** menghapus berkas dan pengaturan di perangkat.
-- Dengan login, berkas disinkronkan ke server. Kuota bawaan 100 MB per akun (dapat diubah pengelola). Berkas teks dapat sampai 8 MB; berkas yang lebih besar, biner, gambar, dan ZIP disimpan sebagai berkas di disk server.
+- Dengan login, berkas disinkronkan ke server. Kuota bawaan sekitar 100 MB untuk Free dan 1 GiB untuk Pro (dapat diubah pengelola). Berkas teks dapat sampai 8 MB; berkas yang lebih besar, biner, gambar, dan ZIP disimpan sebagai berkas di disk server.
 - Jalur berkas harus berada di `/home/user/`, maksimal 300 karakter, tanpa `..` dan tanpa karakter `" < > | \` atau karakter kontrol.
+### Pratinjau
+Gambar, video, dan audio dibuka di panel pratinjau. Video diputar otomatis tanpa suara dan berulang; audio memakai kontrol biasa.
+
+## Jenis berkas
+Aplikasi mengenali 421 jenis berkas dalam 20 kategori. Tiap jenis punya ikon dan label di daftar berkas.
+| Kategori | Jumlah |
+|---|---|
+| Bahasa pemrograman | 103 |
+| Web dan markup | 41 |
+| Data dan konfigurasi | 26 |
+| Layanan dan DevOps | 36 |
+| API, skema, dan protokol | 14 |
+| Database dan query | 8 |
+| Game dan engine | 39 |
+| Grafis dan shader | 8 |
+| WebAssembly dan blockchain | 7 |
+| Sistem dan skrip | 8 |
+| Dokumen | 2 |
+| Office dan PDF | 19 |
+| Audio dan musik | 14 |
+| Video dan subtitle | 14 |
+| Gambar dan desain | 24 |
+| Arsip dan kompresi | 8 |
+| Ebook dan email | 10 |
+| Data biner | 8 |
+| Font dan 3D/CAD | 17 |
+| Paket dan sains | 15 |
+Berkas biner tidak dibuka sebagai teks. Untuk gambar, video, audio, dan arsip, daftar berkas menampilkan thumbnail atau ikon.
 
 ## Editor
 - Pengaturan di **Pengaturan > Editor**: lebar tab, bungkus baris, nomor baris, simpan otomatis ke disk; ukuran font kode di bagian Tampilan.
 - Di editor: **Cari di berkas ini**, **Pergi ke baris**, **Periksa kode** (menandai antara lain indentasi campur tab dan spasi), **Layar penuh**, dan **Pratinjau**.
 - Layar **Cari** mencari di berkas ini atau di semua berkas.
+- Untuk Python, server menyediakan diagnostik, saran kode, hover, parameter, dan format kode lewat Pyright, Jedi, dan Black. Ketiganya opsional dan hanya aktif bila terpasang di server.
 - Di ponsel tersedia tombol bantu **Esc**, **Tab**, dan **Ctrl**.
 - Tema Terang atau Gelap dan bahasa antarmuka diatur di bagian **Tampilan**.
 ### Menjalankan kode
 Tombol **Jalankan** menjalankan berkas aktif di browser. HTML tampil di panel Pratinjau, JavaScript berjalan di browser, dan Python berjalan memakai Pyodide v0.26.4 yang diunduh dari jsDelivr saat pertama kali dipakai. Kode berjalan di perangkatmu, bukan di server HKA.
 
+## Mode Roblox
+Mode Roblox dibuka dari tombol **Roblox** di navigasi dan menjalankan skrip Luau di browser. Ini simulasi, bukan mesin Roblox: fisika dan jaringan tidak berjalan seperti di Roblox sungguhan. Fitur ini butuh 2FA aktif (lihat [Keamanan akun](#keamanan-akun)).
+- **Bahasa**: lexer, parser, dan evaluator Luau. Anotasi tipe dilewati saat dijalankan. Pustaka dasar mencakup pola Lua, `string`, `table`, `math`, `coroutine`, dan `task` dengan scheduler, juga metatable, `Signal`, dan `require`.
+- **Model objek**: tipe data, `Enum`, dan `Instance` dengan metode umumnya. Service yang tersedia antara lain `Players`, `ReplicatedStorage`, `ServerScriptService`, `RunService`, `UserInputService`, `TweenService`, `CollectionService`, `ContextActionService`, `DataStoreService`, `HttpService`, `MarketplaceService`, `SoundService`, `MaterialService`, dan `TextChatService`.
+- **Raycast** hanya mengenali kotak; bola dan silinder diperlakukan sebagai kotak. `Mouse` hanya berupa stub.
+- **Antarmuka**: Explorer pohon objek, editor kode, panel Output, tombol jalankan, dan viewport 3D yang digambar dengan z-buffer perangkat lunak (tanpa WebGL).
+- **Proyek**: DataModel dibangun dari pohon proyek. Proyek dapat diekspor dan diimpor, dan tersedia templat lobi untuk memulai.
+
 ## Terminal
-**Terminal** di browser menjalankan perintah terkontrol terhadap berkas di ruang kerja. Ini bukan shell Linux penuh: tidak ada `apt` dan tidak ada akses root. Aplikasi menyampaikan hal ini di terminal.
+**Terminal** di browser menjalankan perintah terkontrol terhadap berkas di ruang kerja. Ini bukan shell Linux penuh: tidak ada `apt` dan tidak ada akses root. Aplikasi menyampaikan hal ini di terminal. Terminal butuh 2FA aktif.
 ### Host (khusus administrator)
-Tombol **Host** membuka terminal dan hosting latar belakang di server. Fitur ini hanya aktif bila pengelola mengisi daftar administrator (`HKA_ADMIN`) dan hanya dapat dipakai akun yang terdaftar di sana. Pengguna biasa tidak dapat memakainya. Batas sumber daya bawaan: memori 96 MB, CPU 80%, 32 proses, disk 100 MB, dan 2 aplikasi. Isolasi proses yang kuat hanya aktif bila `bwrap` tersedia di server. Tanpa itu, program berjalan sebagai pengguna OS yang sama dengan server, sehingga fitur ini hanya untuk administrator dan kode tepercaya.
+Tombol **Host** membuka terminal dan hosting latar belakang di server. Fitur ini hanya aktif bila pengelola mengisi daftar administrator (`HKA_ADMINS`) dan hanya dapat dipakai akun yang terdaftar di sana. Pengguna biasa tidak dapat memakainya. Batas sumber daya bawaan: memori 96 MB, CPU 80%, 32 proses, disk 100 MB, dan 2 aplikasi. Isolasi proses yang kuat hanya aktif bila `bwrap` tersedia di server. Tanpa itu, program berjalan sebagai pengguna OS yang sama dengan server, sehingga fitur ini hanya untuk administrator dan kode tepercaya.
 
 ## Integrasi GitHub
 - **Masuk dengan GitHub**: GitHub dipakai sebagai penyedia identitas lewat Firebase Authentication. HKA tidak mendapat akses ke repositori.
-- **GitHub Copilot sebagai penyedia AI**: bila modul Copilot aktif di server, kamu menghubungkan akun GitHub lewat alur perangkat di `github.com/login/device`. Token GitHub disimpan di server dan dihapus saat kamu memilih **Putuskan GitHub**. Pemakaian mengikuti kuota akun GitHub milikmu.
+- **GitHub Copilot sebagai penyedia AI**: khusus paket Pro. Bila modul Copilot aktif di server, kamu menghubungkan akun GitHub lewat alur perangkat di `github.com/login/device`. Token GitHub disimpan di server dan dihapus saat kamu memilih **Putuskan GitHub**. Pemakaian mengikuti kuota akun GitHub milikmu.
 - HKA Fragment tidak memiliki klien Git bawaan (tidak ada fitur clone, commit, atau push di antarmuka).
 
 ## Asisten AI
-Fitur AI khusus akun: kamu harus masuk terlebih dahulu.
+Fitur AI khusus akun: kamu harus masuk terlebih dahulu dan 2FA akunmu harus aktif.
 ### Penyedia dan API key
-Penyedia yang tersedia: GitHub Copilot, ChatGPT (OpenAI), Claude (Anthropic), Gemini (Google), Groq, DeepSeek, Qwen (Alibaba Cloud), dan **Lainnya** untuk penyedia pihak ketiga yang kompatibel. Kamu mengisi API key dan model milikmu sendiri di **Atur**, lalu memilih model lewat pemilih model yang memiliki kolom **Cari model**. Biaya pemakaian ditagih penyedia ke akunmu.
+Penyedia yang tersedia: HKA Code, GitHub Copilot, Kilo Code, ChatGPT (OpenAI), Claude (Anthropic), Gemini (Google), Groq, DeepSeek, Qwen (Alibaba Cloud), Grok, NVIDIA, Mistral, dan **Lainnya** untuk penyedia pihak ketiga yang kompatibel. Kamu mengisi API key dan model milikmu sendiri di **Atur**, lalu memilih model lewat pemilih model yang memiliki kolom **Cari model**. Biaya pemakaian ditagih penyedia ke akunmu. Daftar model OpenAI mencakup GPT-6.3 Astra, flagship terbaru yang dirilis 11 Desember 2026.
+Untuk permintaan yang lewat server HKA, paket Free dibatasi pada ChatGPT, Claude, Gemini, DeepSeek, dan Qwen. Penyedia lain meminta paket Pro (lihat [Paket Free dan Pro](#paket-free-dan-pro)).
 >! API key yang kamu isi disimpan di browser dan, saat kamu masuk, ikut disinkronkan ke server HKA bersama pengaturan AI lainnya agar tersedia di perangkat lain. Pahami konsekuensinya di [Kebijakan Privasi](/privacy) dan [Kebijakan Keamanan](/security) sebelum mengisi key.
+### HKA Code
+HKA Code memakai key yang disediakan pengelola, bukan key milikmu. Server memutar beberapa key secara bergiliran. Batas bawaan 20 permintaan per menit untuk tiap key dan 10 permintaan per menit untuk tiap akun; permintaan yang melebihi batas antre sampai 45 detik (`HKA_AGENT_RPM`, `HKA_AGENT_USER_RPM`, `HKA_AGENT_WAIT`).
 ### Trial GPT-6.2 Sol
 Bila diaktifkan pengelola, setiap akun mendapat jatah pesan gratis seumur hidup (bawaan 5 pesan). Pesan dikirim lewat server HKA ke router model. Setelah jatah habis, aplikasi menampilkan peringatan bahwa pemakaian selanjutnya berbayar dan menyarankan model lain atau API key sendiri.
 ### Mode Agent
-Asisten bekerja dalam mode Agent: ia dapat merencanakan, membaca berkas, membuat dan mengubah berkas, dan menjalankan perintah terminal secara bertahap. Di **Pengaturan AI > Agent** kamu memilih identitas **Agent** (gaya agent penyedia, mis. AntiGravity untuk Gemini) atau **Umum** (identitas dan gaya bawaan penyedia).
+Asisten bekerja dalam mode Agent: ia dapat merencanakan, membaca berkas, membuat dan mengubah berkas, dan menjalankan perintah terminal secara bertahap. Di **Pengaturan AI > Agent** kamu memilih identitas **Agent** atau **Umum** (identitas dan gaya bawaan penyedia). Identitas Agent yang tersedia: Codex (OpenAI), Claude Code (Anthropic), AntiGravity (Google), Cline (Groq), DeepSeek Harness (DeepSeek), Qwen Code (Alibaba Cloud), dan HKA Code.
 - **Konfirmasi sebelum menjalankan perintah terminal**: Ikut agent, Selalu, atau Tidak.
 - **Ubah berkas** dan **Akses kode**: mengatur apakah AI boleh membaca atau mengubah berkas. **Yang boleh dibaca AI** membatasi konteks yang dikirim, mis. Berkas aktif atau Tidak ada.
+- Saat agent bekerja, editor dikunci. Terminal dan sorotan perubahan berkas hanya tampil bila layar yang aktif adalah Editor; di layar lain agent tetap bekerja tanpa mengubah tampilan.
 - Perintah berisiko (mis. `rm -rf`, `sudo`, `git push`, `git reset --hard`) diblokir atau meminta persetujuan.
 - Opsi lain: instruksi tambahan, jumlah pesan riwayat yang dikirim, temperature, maksimum token keluaran, **Persona AI**, dan **Memori**.
 - Panduan keahlian (debugging, pengujian, desain antarmuka, komentar kode) dimuat otomatis ke instruksi AI hanya bila relevan dengan permintaanmu.
+### Lampiran
+Lampiran disiapkan di browser sebelum dikirim ke AI:
+| Jenis | Perlakuan |
+|---|---|
+| Teks dan dokumen | Teks diekstrak |
+| Gambar | Diperkecil |
+| Video | Dibuat lembar cuplikan (contact sheet) |
+| Audio | Diubah ke WAV 16 kHz mono |
+| PDF | Teks diekstrak |
+| ZIP | Dibaca dengan pembaca ZIP bawaan |
 ### Pencarian web
 Bila kamu memilih penyedia pencarian (mis. Tavily, Brave, Serper) atau fitur pencarian bawaan model, aplikasi memakai key milikmu. Fitur bawaan model ditagih penyedia ke akunmu.
 ### Latar belakang
-Saklar **Lanjut walau pindah aplikasi** (Pengaturan AI) menjalankan permintaan ke penyedia lewat server HKA sehingga jawaban tetap berjalan saat kamu berpindah aplikasi. Saat aktif, permintaan dan API key kamu melewati server HKA. Hasil disimpan sementara di memori server sampai tidak diambil selama 30 menit. Langkah agent yang berjalan di browser tetap berhenti selama halaman dibekukan oleh perangkat.
+Saklar **Lanjut walau pindah aplikasi** (Pengaturan AI) menjalankan permintaan ke penyedia lewat server HKA sehingga jawaban tetap berjalan saat kamu berpindah aplikasi. Saat aktif, permintaan dan API key kamu melewati server HKA. Hasil disimpan sementara di memori server sampai tidak diambil selama 30 menit. Tugas dapat dibatalkan. Langkah agent yang berjalan di browser tetap berhenti selama halaman dibekukan oleh perangkat.
 ### Saat terjadi kesalahan
 Pesan kesalahan menampilkan satu tombol sesuai jenisnya: **Ganti model** (kuota atau saldo habis), **Lanjutkan** (koneksi terputus atau server penyedia sibuk; melanjutkan tanpa mengulang dari awal), atau **Kirim ulang**.
 
+## Donasi
+Halaman donasi dibuka dari tombol **Donasi** di navigasi. Halaman ini membuka Saweria dan menampilkan QR Code. Alamatnya dapat diubah pengelola. Donasi bersifat sukarela dan tidak mengubah paket akunmu.
+
+## Alamat halaman
+Aplikasi membaca alamat saat dibuka dan langsung menuju halaman yang sesuai.
+| Halaman | Alamat yang dikenali |
+|---|---|
+| Beranda | `/dash`, `/home`, `/beranda` |
+| Editor | `/editor`, `/files`, `/berkas`, `/explorer`, `/code` |
+| Terminal | `/terminal` |
+| Pencarian | `/search`, `/cari` |
+| Asisten AI | `/ai`, `/assistant`, `/asisten` |
+| Masuk dan daftar | `/login`, `/signin`, `/masuk`, `/signup`, `/register`, `/daftar` |
+| Pengaturan | `/settings`, `/setting`, `/pengaturan`, `/account`, `/akun`, `/profile`, `/security`, `/keamanan` |
+| Donasi | `/donate`, `/donasi` |
+Tautan langsung di dalam Pengaturan: `/settings/security` atau `/settings/keamanan` membuka Keamanan akun, sedangkan `/settings/tier`, `/settings/plan`, atau `/settings/paket` membuka halaman paket.
+
 ## Referensi API
-Semua jalur berada di bawah `/hka/api` pada server HKA. Alamat dasar dapat diubah lewat `window.HKA_API`. Jalur dengan autentikasi memakai header `Authorization: Bearer <token>` yang diperoleh dari `/google` atau `/login`.
+Semua jalur berada di bawah `/hka/api` pada server HKA. Alamat dasar dapat diubah lewat `window.HKA_API`. Jalur dengan autentikasi memakai header `Authorization: Bearer <token>` yang diperoleh dari `/google`, `/login`, `/login/2fa`, atau `/passkey/login`.
+### Akun dan sesi
 | Metode | Jalur | Autentikasi | Fungsi |
 |---|---|---|---|
 | GET | `/health` | Tidak | Status server dan jenis database |
@@ -107,31 +223,79 @@ Semua jalur berada di bawah `/hka/api` pada server HKA. Alamat dasar dapat diuba
 | POST | `/google` | ID token Firebase | Menukar ID token Firebase dengan token sesi HKA |
 | GET | `/discord/start`, `/discord/cb` | Tidak (alur OAuth Discord) | Memulai dan menyelesaikan login Discord; hasil dikirim ke jendela asal lewat `postMessage` |
 | POST | `/login` | Tidak | Login username atau email dan kata sandi |
-| POST | `/profile` | Bearer | Ubah nama, foto, username, kata sandi |
+| POST | `/login/2fa` | Token verifikasi | Menyelesaikan login dengan kode 2FA atau kode pemulihan |
+| POST | `/passkey/options`, `/passkey/login` | Tidak | Login dengan passkey |
+| POST | `/logout` | Bearer | Keluar |
 | GET | `/me` | Bearer | Profil akun saat ini |
+| POST | `/profile` | Bearer | Ubah nama, foto, username, kata sandi |
+| POST | `/password` | Bearer | Ganti kata sandi |
+| POST | `/otp/send`, `/otp/verify` | Tidak | Kirim dan periksa kode sekali pakai lewat email |
+| POST | `/password/reset` | Kode sekali pakai | Membuat kata sandi baru |
+| POST | `/email/start`, `/email/confirm` | Bearer | Mengganti email dengan kode |
+### Keamanan
+| Metode | Jalur | Autentikasi | Fungsi |
+|---|---|---|---|
+| GET | `/security` | Bearer | Status 2FA, passkey, dan perangkat |
+| POST | `/security/totp/start`, `/security/totp/confirm` | Bearer | Mengaktifkan 2FA |
+| POST | `/security/recovery` | Bearer | Membuat ulang kode pemulihan |
+| POST | `/security/device/revoke` | Bearer | Mencabut perangkat |
+| POST | `/security/passkey/add`, `/security/passkey/save`, `/security/passkey/delete` | Bearer | Mengelola passkey |
+### Berkas dan penyimpanan
+| Metode | Jalur | Autentikasi | Fungsi |
+|---|---|---|---|
 | GET, PUT | `/files` | Bearer | Baca dan simpan berkas teks; PUT juga menghapus berkas |
 | GET | `/zip` | Bearer | Unduh semua berkas sebagai ZIP |
+| POST | `/dl-ticket` | Bearer | Tiket unduhan |
 | GET | `/meta` | Bearer | Daftar berkas biner, folder, pemakaian, dan kuota |
 | PUT, GET, DELETE | `/blob` | Bearer | Unggah per potongan, unduh, dan hapus berkas biner |
 | POST | `/dir`, `/move` | Bearer | Buat folder; pindah atau ubah nama |
+| POST | `/export/use` | Bearer | Mencatat pemakaian ekspor proyek |
+### Paket dan fitur Pro
+| Metode | Jalur | Autentikasi | Fungsi |
+|---|---|---|---|
+| GET | `/plans` | Tidak | Harga dan batas paket |
+| GET | `/tier` | Bearer | Paket akun, pemakaian AI mingguan, dan batas ekspor |
+| POST | `/pay/create` | Bearer | Membuat transaksi Midtrans |
+| POST | `/pay/notify` | Midtrans | Pemberitahuan pembayaran dari Midtrans |
+| GET | `/pay/check` | Bearer | Memeriksa status pembayaran |
+| GET, POST | `/versions`, `/versions/restore` | Bearer (Pro) | Riwayat versi dan pemulihan |
+| GET, POST, DELETE | `/backups`, `/backup`, `/backup/restore`, `/backup/download` | Bearer (Pro) | Daftar, membuat, memulihkan, mengunduh, dan menghapus backup |
+| GET, PUT, DELETE | `/banner` | Bearer (Pro) | Banner akun; `/banner/pos` (POST) mengatur posisi |
+| POST, GET | `/support` | Bearer | Mengirim dan membaca laporan; `/support/all` dan `/support/close` untuk admin |
+### AI dan lainnya
+| Metode | Jalur | Autentikasi | Fungsi |
+|---|---|---|---|
 | GET, PUT | `/ai-settings` | Bearer | Baca dan simpan pengaturan AI akun |
 | POST | `/ai-proxy` | Bearer | Relay permintaan ke penyedia AI (HTTPS, host publik saja) |
 | POST, GET | `/ai-job`, `/ai-job/<id>` | Bearer | Job AI latar belakang: mulai dan ambil hasil |
 | POST | `/ai-job/<id>/cancel` | Bearer | Batalkan job AI |
 | GET, POST | `/sol/status`, `/sol/chat` | Bearer | Sisa jatah dan percakapan trial GPT-6.2 Sol |
+| GET, POST | `/hka/status`, `/hka/chat` | Bearer | Status dan percakapan HKA Code |
+| POST | `/lsp/py` | Bearer | Diagnostik, saran, dan format kode Python |
+| GET | `/donate/config` | Tidak | Konfigurasi halaman donasi |
 Jalur Host (`/host/*`) hanya untuk administrator dan jalur Copilot (`/copilot/*`) hanya ada bila modulnya dipasang. Keduanya tidak dijelaskan lebih jauh di sini.
 Batas permintaan: badan permintaan maksimal 64 MB; pengaturan AI maksimal 200.000 karakter; berkas teks maksimal 8 MB.
 
 ## Keamanan
-Ringkasan: login lewat penyedia identitas terpercaya, kata sandi disimpan sebagai hash PBKDF2-HMAC-SHA256, token sesi bertanda tangan, dan semua data berkas dipisahkan per akun. Penjelasan lengkap serta batasannya ada di [Kebijakan Keamanan](/security). Pelaporan kerentanan dijelaskan di sana. Larangan penggunaan ada di [Kebijakan Penggunaan Wajar](/acceptable-use).
+Ringkasan: login lewat penyedia identitas terpercaya, 2FA dan passkey, kata sandi disimpan sebagai hash PBKDF2-HMAC-SHA256, token sesi bertanda tangan, dan semua data berkas dipisahkan per akun. Penjelasan lengkap serta batasannya ada di [Kebijakan Keamanan](/security). Pelaporan kerentanan dijelaskan di sana. Larangan penggunaan ada di [Kebijakan Penggunaan Wajar](/acceptable-use).
 
 ## Pemecahan masalah
 | Gejala atau pesan | Penyebab dan tindakan |
 |---|---|
 | Firebase belum diatur di server | Pengelola belum mengisi `HKA_FB_API_KEY` dan konfigurasi Firebase. Hubungi pengelola. |
-| Terlalu banyak percobaan | Batas 20 percobaan login per 5 menit per IP tercapai. Tunggu lalu coba lagi. |
-| Penyimpanan penuh | Kuota akun habis. Hapus berkas atau ekspor ZIP, lalu minta pengelola menaikkan kuota bila perlu. |
+| Terlalu banyak percobaan | Batas percobaan login, kode, atau permintaan tercapai. Tunggu sesuai waktu yang tampil lalu coba lagi. |
+| Aktifkan 2FA dulu | Fitur AI, Terminal, dan Roblox butuh 2FA. Aktifkan di Keamanan akun. |
+| Kode 2FA salah | Kode kedaluwarsa atau salah ketik. Pastikan jam perangkat akurat, atau pakai kode pemulihan. |
+| Sesi verifikasi habis. Masuk ulang. | Langkah 2FA melewati 5 menit. Ulangi login. |
+| Maksimal 5 passkey | Hapus satu passkey sebelum menambah yang baru. |
+| Passkey belum aktif di server | Paket `cryptography` belum terpasang di server. Hubungi pengelola. |
+| Pengiriman email belum diatur di server | Kode email, reset kata sandi, dan ganti email butuh pengaturan email dari pengelola. |
+| Layanan email sedang penuh | Batas kirim email server tercapai. Coba lagi nanti. |
+| Penyimpanan penuh | Kuota akun habis. Hapus berkas atau ekspor ZIP, upgrade ke Pro, atau minta pengelola menaikkan kuota. |
 | Berkas terlalu besar | Berkas teks melebihi 8 MB. Unggah sebagai berkas biner. |
+| Jatah pesan AI minggu ini habis | Jatah mingguan terpakai. Tunggu reset Senin pukul 00.00 WIB atau upgrade ke Pro. |
+| Provider ini khusus tier Pro | Penyedia tersebut tidak termasuk paket Free. Pilih ChatGPT, Claude, Gemini, DeepSeek, atau Qwen, atau upgrade. |
+| Fitur ini khusus tier Pro | Riwayat versi, backup, dan banner butuh Pro. |
 | Trial GPT-6.2 Sol habis | Jatah akun sudah terpakai. Pilih model lain atau isi API key sendiri. |
 | Trial belum diaktifkan | Pengelola belum mengisi `HKA_SOL_KEY`. |
 | Relay server tidak terjangkau | Server HKA tidak dapat dihubungi, belum di-deploy ulang, atau `HKA_ORIGIN` tidak mengizinkan domain ini. |
@@ -145,9 +309,9 @@ Ringkasan: login lewat penyedia identitas terpercaya, kata sandi disimpan sebaga
 | `apt` tidak ada | Terminal browser bukan Linux penuh. Gunakan Host (administrator). |
 
 ## Batasan yang diketahui
-- Belum ada hapus akun mandiri dan belum ada pencabutan token sesi dari sisi server.
-- HKA tidak menyediakan autentikasi dua faktor sendiri; perlindungan tambahan bergantung pada penyedia login yang kamu pakai.
+- Belum ada hapus akun mandiri.
 - Terminal browser bukan shell Linux; Host hanya untuk administrator.
+- Mode Roblox adalah simulasi dan bukan pengganti Roblox Studio.
 - Tidak ada klien Git bawaan.
 - API key yang disinkronkan tidak dienkripsi tersendiri di aplikasi (lihat Kebijakan Privasi dan Keamanan).
 - Tidak ada jaminan ketersediaan layanan (lihat Ketentuan Penggunaan).

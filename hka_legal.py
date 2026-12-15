@@ -29,8 +29,8 @@ from flask import Response
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 E = os.environ.get
-UPDATED = '10 Desember 2026'
-VERSION = '0.2'
+UPDATED = '15 Desember 2026'
+VERSION = '0.3'
 
 LABELS = {
     'ENTITY': 'NAMA PENGELOLA / PENGENDALI DATA PRIBADI',
