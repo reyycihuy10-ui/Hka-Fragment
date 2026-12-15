@@ -51,7 +51,7 @@ try:
     import hka_mail
 except Exception:
     hka_mail = None
-from flask import Blueprint, Flask, Response, abort, g, jsonify, make_response, request, send_file
+from flask import Blueprint, Flask, Response, abort, g, jsonify, make_response, redirect, request, send_file
 try:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env'))
@@ -3377,6 +3377,26 @@ def create_app():
                              '/auth', '/auth/login', '/auth/signup', '/roblox/', '/tier/',
                              '/donate/', '/donate/<path:sub>')):
         app.add_url_rule(_r, 'hkapg%d' % _i, _pg)
+    # alias alamat tambahan: semuanya melayani halaman yang sama, router di sisi klien yang memilih tampilan
+    for _i, _r in enumerate(('/setting', '/setting/', '/settings/', '/settings/<path:sub>', '/pengaturan', '/pengaturan/',
+                             '/account', '/akun', '/profile', '/security', '/keamanan',
+                             '/ai', '/ai/', '/ai/<cid>', '/assistant', '/asisten', '/chat/',
+                             '/login', '/signin', '/masuk', '/signup', '/register', '/daftar', '/auth/', '/auth/<path:sub>',
+                             '/files', '/berkas', '/explorer', '/code', '/editor/', '/editor/<path:sub>',
+                             '/dash/', '/home/', '/search/', '/cari', '/terminal/', '/beranda',
+                             '/donate', '/donasi', '/roblox')):
+        app.add_url_rule(_r, 'hkapx%d' % _i, _pg)
+    def _to_tier(**_k):
+        return redirect('/tier/', 302)
+    for _i, _r in enumerate(('/tier', '/pricing', '/upgrade', '/paket', '/plans')):
+        app.add_url_rule(_r, 'hkapt%d' % _i, _to_tier)
+    @app.route('/hka-media.js')
+    def _hka_media_js():
+        if not os.path.exists(os.path.join(HERE, 'hka-media.js')):
+            abort(404)
+        r = send_file(os.path.join(HERE, 'hka-media.js'), mimetype='application/javascript')
+        r.headers['Cache-Control'] = 'no-cache'
+        return r
     @app.route('/hka-donate.js')
     def _hka_donate_js():
         r = send_file(os.path.join(HERE, 'hka-donate.js'), mimetype='application/javascript')

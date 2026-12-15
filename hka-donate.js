@@ -24,6 +24,8 @@ function lang() { try { return (window.HKA_LC && window.HKA_LC()) || 'en'; } cat
 function tx(s) { var d = DICT[lang()]; return d && Object.prototype.hasOwnProperty.call(d, s) ? d[s] : s; }
 function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function rp(n) { try { return 'Rp ' + new Intl.NumberFormat('id-ID').format(n); } catch (e) { return 'Rp ' + n; } }
+var PKH = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAC80lEQVR42u2b3XGjMBDH/zD3fu7gUoJdQeD9NBNXYPMYvSSogrgB4nvh1XYHZCjAdGBKIB3Qge8hi49jIOZDwmCxM57xA6PV/iTtrrSS8fvZhc5iQnOZAEwAJgATAK3lR5OPQ9+bA5gDeADwWPJJAuATQAwgZlwkMjoZ+t6M9FoAftL/osSZbsZFVLdt41oeEPreA4AXAE9keBNJABwA7JvCIKPXAFYVBn8nKYAAwOEajEoA1IF36oQM2QNwGRdpDePfCPpMgt4IgFM1AKUAaKofJXWgODLLqlEhvbsWI15Hr8u42F91gqHvrQGcFBgPavNII1ym96jA+EzvjnRUzwAagVNPDjii2ZCGvvcO4LUnvU5+JlwA0Jo/tXB0XSShn9Vz9FswLuLiEnjt2XiQvr6NBzn3fz6ARv9Fo/zHCn3Pys+AtSKnN2RZ5QGsNMyCn/IA5hoCmIW+Zxnn89mi+KujuOYNPP+Q5JfuAObTgcgEYAIwAdBZEpO2pbrKp0nbUV0lNumsLNUWAP0JdFz/jIskA/ChIYDgEgUYF4GGvuBPMQweNDL+Uqi5AGBcvGkyC1IAm6pEyNEAwCZfJfoPAFVstndsfMS42H6bCjMuXHxVWu9x6i/r7gWWd5gcLcsKs6UAaI3ckz9wqwqylbtByg02dxLytq22wxQa92PO9QG4nc4DGBfOSJ1iCsC+diGj7oGIPTIItYyvDYAaGlNksLPytxQAuchgjwCCU9f4RgAIQjxwCE7ZPSBpAAYOobHxrQAMFEIr41sDGBiE1sZ3AjAQCJ2M7wygACG5QZzvnKVKqQwRhEVPyVJmfCSjMWmlMUqWbKitNMVNkpw6Yqh4NRb63g7yLllnElXt6QcxA0o2UDLJ7hkXtmzjlQEgCFtJEcIhoEpEaXmcHFVb55jg606v0vMI5fcDGBcJ42KBZqdLAXIXmlWK0efTWbqfu0P1zbSUpnzQV5+MW7wdpocLKwIxoyXyQc6u16zSmB5Pay7aA/gL8pMOimwAjTcAAAAASUVORK5CYII=';
+function icoPk(u) { return '<i class="ico" style="--m:url(' + u + ')" aria-hidden="true"></i>'; }
 function ico(d, extra) { return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + (extra || '') + '>' + d + '</svg>'; }
 var IC = {
   heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
@@ -157,7 +159,7 @@ function qrBlock(lg) {
     '<img src="' + QR.src + '" width="' + QR.w + '" height="' + QR.h + '" alt="' + esc(alt) + '" decoding="async"' + (qrState === 'ok' ? '' : ' hidden') + (lg ? ' fetchpriority="high"' : '') + ' data-qrimg></div>';
 }
 function openBtn(cls) {
-  return '<a class="btn ink ' + (cls || '') + '" href="' + esc(cfg.url) + '" target="_blank" rel="noopener noreferrer" data-act="open">' + ico(IC.heart) + '<span>' + tx('Donate via Saweria') + '</span></a>';
+  return '<a class="btn ink ' + (cls || '') + '" href="' + esc(cfg.url) + '" target="_blank" rel="noopener noreferrer" data-act="open">' + icoPk(PKH) + '<span>' + tx('Donate via Saweria') + '</span></a>';
 }
 function qrTools() {
   return '<div class="dn-act"><a class="btn sec" href="' + QR.src + '" download="hka-donate-qr.png">' + ico(IC.down) + '<span>' + tx('Download QR') + '</span></a>' +
